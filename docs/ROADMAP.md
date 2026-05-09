@@ -79,7 +79,7 @@ ferrousgate test rig for cross-validation).
 **Goal**: AIM implements the iter-17 spec end-to-end.
 
 - [ ] Read iter-17 spec at
-  `Tasmanian-Cloud/ferrousgate/docs/specs/iter-17-twn-aim.md` (drafted
+  `sanguinehost/ferrousgate/docs/specs/iter-17-twn-aim.md` (drafted
   separately; published when this phase starts).
 - [ ] Implement `POST /oauth/token` with `grant_type=token-exchange`.
 - [ ] Per iter-17a §rec-1: reject when `audience` is absent.

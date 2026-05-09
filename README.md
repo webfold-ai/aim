@@ -5,9 +5,9 @@ fork of [`highflame-ai/zeroid`](https://github.com/highflame-ai/zeroid).
 
 Issues `act`-chained ES256 JWTs with SPIFFE URI subjects. Targets the
 `Realm::Agent` taxonomy defined in
-[`ferrousgate` iter-13](https://github.com/Tasmanian-Cloud/ferrousgate/blob/main/docs/specs/iter-13-identity-resolver.md)
+[`ferrousgate` iter-13](https://github.com/sanguinehost/ferrousgate/blob/main/docs/specs/iter-13-identity-resolver.md)
 and consumes the RFC 8693 design from
-[`ferrousgate` iter-17a research](https://github.com/Tasmanian-Cloud/ferrousgate/blob/main/docs/research/2026-05-09-rfc-8693-stripe-modeling.md).
+[`ferrousgate` iter-17a research](https://github.com/sanguinehost/ferrousgate/blob/main/docs/research/2026-05-09-rfc-8693-stripe-modeling.md).
 
 ---
 
@@ -84,7 +84,7 @@ Apache-2.0. Matches upstream.
 
 ## Related repos
 
-- [`Tasmanian-Cloud/ferrousgate`](https://github.com/Tasmanian-Cloud/ferrousgate)
+- [`sanguinehost/ferrousgate`](https://github.com/sanguinehost/ferrousgate)
   — the MCP gateway. Verifies AIM-issued tokens via
   `gateway-identity-resolver`; enforces ACL via `gateway-classify` +
   SpiceDB.

@@ -72,7 +72,7 @@ pub trait AgentIssuer: Send + Sync {
 ### `aim-broker` — RFC 8693 grant
 
 The bulk of AIM. Implements iter-17 (the `accepted` spec at
-`Tasmanian-Cloud/ferrousgate/docs/specs/iter-17-twn-aim.md`).
+`sanguinehost/ferrousgate/docs/specs/iter-17-twn-aim.md`).
 
 Flow for a token-exchange request:
 
@@ -246,7 +246,7 @@ acceptable latency (single-region deployment, < 5ms p99).
 - `docs/ROADMAP.md` — milestone sequence
 - `docs/UPSTREAM-IMPORT.md` — git subtree procedure for the
   `highflame-ai/zeroid` upstream
-- `Tasmanian-Cloud/ferrousgate/docs/specs/iter-13-identity-resolver.md`
-- `Tasmanian-Cloud/ferrousgate/docs/specs/iter-13b-spicedb-agent-schema.md`
-- `Tasmanian-Cloud/ferrousgate/docs/specs/iter-17-twn-aim.md` *(to be drafted)*
-- iter-17a research: `Tasmanian-Cloud/ferrousgate@docs/iter-17a-rfc8693-stripe-research/docs/research/2026-05-09-rfc-8693-stripe-modeling.md`
+- `sanguinehost/ferrousgate/docs/specs/iter-13-identity-resolver.md`
+- `sanguinehost/ferrousgate/docs/specs/iter-13b-spicedb-agent-schema.md`
+- `sanguinehost/ferrousgate/docs/specs/iter-17-twn-aim.md` *(to be drafted)*
+- iter-17a research: `sanguinehost/ferrousgate@docs/iter-17a-rfc8693-stripe-research/docs/research/2026-05-09-rfc-8693-stripe-modeling.md`
