@@ -14,6 +14,8 @@ mod verify;
 mod pg_idempotency;
 
 pub use mayact::{AllowAllMayActChecker, MayActChecker, MayActError};
+#[cfg(feature = "spicedb")]
+pub use mayact::SpiceDbMayActChecker;
 #[cfg(feature = "postgres")]
 pub use pg_idempotency::PostgresIdempotency;
 pub use verify::{InMemoryVerifier, IssuerConfig, ResolvedToken, TokenVerifier, VerifyError};

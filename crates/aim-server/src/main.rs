@@ -33,14 +33,19 @@
 //! - `AIM_OAUTH_RATE_PER_MIN` (default 60) — per-source-IP rate
 //!   ceiling on `POST /oauth/token`.
 //!
-//! The SpiceDB-backed `may_act` checker is Phase 4 (gated on
-//! `sanguinehost/authzed-rs`); until then `AllowAllMayActChecker` is
-//! used.
+//! - `AIM_SPICEDB_ENDPOINT` + `AIM_SPICEDB_PSK` — when both set *and*
+//!   the binary was built with the `spicedb` feature, `may_act`
+//!   enforcement uses `SpiceDbMayActChecker` (a `CheckPermission` on
+//!   `twn/agent:<actor> # may_act_as @ twn/<realm>:<subject>` over the
+//!   deployed `twn-aim` schema). Otherwise `AllowAllMayActChecker` (a
+//!   no-op — **not** enforcing; for dev only). A failed `SpiceDB`
+//!   connect at startup is fatal (fail loud, don't fail open).
 
 #![cfg_attr(not(test), deny(unsafe_code))]
 
 use aim_broker::{
-    AllowAllMayActChecker, Broker, BrokerConfig, InMemoryVerifier, IssuerConfig, TokenVerifier,
+    AllowAllMayActChecker, Broker, BrokerConfig, InMemoryVerifier, IssuerConfig, MayActChecker,
+    TokenVerifier,
 };
 use aim_core::{FileKeyStore, IdempotencyStore, InMemoryIdempotency, JwtSigner, KeyStore, Realm};
 use aim_issuer::{AgentIssuer, Attestor, DefaultIssuer, StubAttestor};
@@ -89,6 +94,36 @@ async fn build_idempotency_store() -> Result<Arc<dyn IdempotencyStore>> {
         warn!("built without the `postgres` feature — idempotency backend = in-memory");
     }
     Ok(Arc::new(InMemoryIdempotency::new()))
+}
+
+/// Build the `may_act` checker. With the `spicedb` feature *and* both
+/// `AIM_SPICEDB_ENDPOINT` + `AIM_SPICEDB_PSK` set, returns a
+/// `SpiceDbMayActChecker` (a failed connect here is fatal — fail loud,
+/// not fail open); otherwise the no-op `AllowAllMayActChecker`.
+#[cfg_attr(not(feature = "spicedb"), allow(clippy::unused_async))]
+async fn build_may_act_checker() -> Result<Arc<dyn MayActChecker>> {
+    #[cfg(feature = "spicedb")]
+    {
+        if let (Some(endpoint), Some(psk)) = (
+            std::env::var("AIM_SPICEDB_ENDPOINT").ok(),
+            std::env::var("AIM_SPICEDB_PSK").ok(),
+        ) {
+            let checker = aim_broker::SpiceDbMayActChecker::connect(&endpoint, &psk)
+                .await
+                .map_err(|e| anyhow!("connecting SpiceDB may_act checker: {e}"))?;
+            info!(%endpoint, "may_act backend = SpiceDB (enforcing)");
+            return Ok(Arc::new(checker) as Arc<dyn MayActChecker>);
+        }
+        warn!(
+            "AIM_SPICEDB_ENDPOINT/AIM_SPICEDB_PSK unset — may_act = \
+             AllowAllMayActChecker (NOT enforcing; dev only)"
+        );
+    }
+    #[cfg(not(feature = "spicedb"))]
+    {
+        warn!("built without the `spicedb` feature — may_act = AllowAllMayActChecker (NOT enforcing; dev only)");
+    }
+    Ok(Arc::new(AllowAllMayActChecker))
 }
 
 fn parse_realm(s: &str) -> Result<Realm, String> {
@@ -189,14 +224,9 @@ async fn main() -> Result<()> {
     }
 
     let idempotency = build_idempotency_store().await?;
+    let may_act = build_may_act_checker().await?;
 
-    let broker = Arc::new(Broker::new(
-        signer,
-        verifier,
-        idempotency,
-        Arc::new(AllowAllMayActChecker),
-        broker_config,
-    ));
+    let broker = Arc::new(Broker::new(signer, verifier, idempotency, may_act, broker_config));
 
     if extra_issuer_count == 0 {
         warn!(
@@ -212,7 +242,6 @@ async fn main() -> Result<()> {
              operator/customer surfaces."
         );
     }
-    warn!("may_act check = AllowAllMayActChecker (Phase 4 stub — SpiceDB enforcement pending sanguinehost/authzed-rs)");
 
     // ── Rate limiter ────────────────────────────────────────────────
     let oauth_rate_per_min: u32 = std::env::var("AIM_OAUTH_RATE_PER_MIN")

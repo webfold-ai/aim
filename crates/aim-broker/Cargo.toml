@@ -15,8 +15,11 @@ workspace = true
 default = []
 # Postgres-backed IdempotencyStore (otherwise in-memory only)
 postgres = ["dep:sqlx"]
-# SpiceDB-backed may_act enforcement (otherwise stub)
-spicedb = ["dep:tonic", "dep:prost"]
+# SpiceDB-backed may_act enforcement (otherwise the AllowAll stub).
+# Pulls in `authzed-rs` (a private repo — `cargo` fetches it over SSH;
+# set CARGO_NET_GIT_FETCH_WITH_CLI=true if your environment's libgit2
+# doesn't pick up the SSH agent).
+spicedb = ["dep:authzed-rs"]
 
 [dependencies]
 aim-core = { workspace = true }
@@ -35,8 +38,7 @@ uuid = { workspace = true }
 
 # Optional, gated
 sqlx = { workspace = true, optional = true }
-tonic = { workspace = true, optional = true }
-prost = { workspace = true, optional = true }
+authzed-rs = { git = "ssh://git@github.com/sanguinehost/authzed-rs.git", optional = true }
 
 [dev-dependencies]
 aim-core = { workspace = true, features = ["test-helpers"] }

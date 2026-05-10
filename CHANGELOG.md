@@ -52,20 +52,33 @@ carrying a nested `act` delegation chain.
 - **`migrations/0001_idempotency.sql`** — explicit-migration path for
   the Postgres idempotency table (the `postgres` build also bootstraps
   it in-process).
-- 107 tests; `cargo clippy --workspace --all-targets` clean (default
-  and `--features postgres`).
+- **`SpiceDbMayActChecker`** (behind the `spicedb` feature) — `may_act`
+  enforcement backed by SpiceDB: `CheckPermission(twn/agent:<actor>,
+  "may_act_as", twn/<realm>:<subject>)` over the deployed `twn-aim`
+  schema, via a git dep on
+  [`sanguinehost/authzed-rs`](https://github.com/sanguinehost/authzed-rs).
+  SpiceDB FALSE → `invalid_grant`; SpiceDB unreachable / schema
+  mismatch → `temporarily_unavailable` (fail loud, not fail open).
+  `aim-server` wires it when built `--features spicedb` *and*
+  `AIM_SPICEDB_ENDPOINT` + `AIM_SPICEDB_PSK` are set; otherwise the
+  no-op `AllowAllMayActChecker`. A failed SpiceDB connect at startup
+  is fatal.
+- 115 tests; `cargo clippy --workspace --all-targets` clean (default,
+  `--features postgres`, and `--features spicedb`).
 
 ### Known limitations
 
-- **`may_act` enforcement is a no-op in v0.1.0.** The only
-  `MayActChecker` impl shipped is `AllowAllMayActChecker`. The
-  SpiceDB-backed checker (`SpiceDbMayActChecker`, behind the `spicedb`
-  feature, over the iter-13b agent schema) lands in **v0.2.0** — it is
-  gated on `sanguinehost/authzed-rs` being populated, which is gated on
-  ferrousgate iter-13b merging. **Do not rely on `may_act` policy
-  enforcement when deploying v0.1.0.** The cross-realm gate, the
-  delegation-depth cap, short token TTLs, and the actor-token `jti`
-  replay window are the controls that *are* enforced.
+- **The default build's `may_act` enforcement is a no-op.** Out of the
+  box AIM wires `AllowAllMayActChecker`. To actually enforce `may_act`,
+  build `--features spicedb` and set `AIM_SPICEDB_ENDPOINT` +
+  `AIM_SPICEDB_PSK` (and deploy a SpiceDB with the `twn-aim` schema —
+  the schema must define `permission may_act_as` on `twn/agent`). If
+  you deploy the default build, the controls that *are* enforced are:
+  the cross-realm gate, the delegation-depth cap, the 5-minute token
+  TTL, and the actor-token `jti` replay window. **`authzed-rs` is a
+  private repo — the `spicedb` build fetches it over SSH**
+  (`CARGO_NET_GIT_FETCH_WITH_CLI=true` if your libgit2 doesn't pick up
+  the SSH agent).
 - **`jsonwebtoken::EncodingKey` does not zeroize.** The zeroizing
   `p256::SigningKey` is retained on `LoadedKey` for a future hardened
   signer path that signs JWS directly; until then private-key bytes

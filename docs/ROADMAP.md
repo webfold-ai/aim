@@ -15,11 +15,11 @@ Complexity: S (≤ 1 day), M (1–3 days), L (3–7 days).
 | 1 — `aim-core` primitives | ✅ done | `Claims`/`Realm`/`DelegationStep`/`ActChain`, `KeyStore`/`FileKeyStore`, RFC-7517 `Jwks`, RFC-7638 `kid`, `JwtSigner` (ES256), `InMemoryIdempotency`. 45 tests. |
 | 2 — `aim-issuer` + `/agents/{id}/tokens` | ✅ done | `Attestor` + `StubAttestor`, `DefaultIssuer`, `aim-server` route, OIDC discovery, `/healthz`, JWKS. |
 | 3 — `aim-broker` + `/oauth/token` | ✅ done | RFC 8693 token-exchange grant: all 15 §-behaviours, V1–V5 vectors. `TokenVerifier`/`InMemoryVerifier`, `MayActChecker`/`AllowAllMayActChecker`, cross-realm gate, depth cap, actor-token + jti-replay, scope attenuation. |
-| 4 — SpiceDB `may_act` | ⛔ **blocked** | Needs `sanguinehost/authzed-rs` populated, which is gated on ferrousgate iter-13b merging. v0.1.0 ships `AllowAllMayActChecker` (the `may_act` check is a no-op until v0.2.0). |
+| 4 — SpiceDB `may_act` | ✅ done | `SpiceDbMayActChecker` behind the `spicedb` feature: `CheckPermission(twn/agent:<actor>, "may_act_as", twn/<realm>:<subject>)` via a git dep on `sanguinehost/authzed-rs`. SpiceDB FALSE → `invalid_grant`; unreachable/schema-mismatch → `temporarily_unavailable`. `aim-server` wires it when `--features spicedb` + `AIM_SPICEDB_ENDPOINT`/`AIM_SPICEDB_PSK` set; else `AllowAllMayActChecker`. The deployed `twn-aim` schema must define `permission may_act_as` on `twn/agent` — a schema-side follow-up (in `agent-classify`/`aim`). |
 | 5 — Production hardening | ✅ done | `/readyz`, OIDC discovery (RFC 8414), env-driven verifier config (`AIM_TRUSTED_ISSUERS`/`AIM_AUDIENCE_REALMS`), `PostgresIdempotency` behind the `postgres` feature + wired into the binary (`AIM_DATABASE_URL`), per-source-IP rate limiting on `/oauth/token`. Deploy artifacts (Dockerfile/ansible role) overlap the `tasmanian-cloud` infra repo and are tracked there. |
-| 6 — v0.1.0 cut | 🔄 in progress | clippy clean (zero warnings, default + `postgres`), `CHANGELOG.md` written, this status section. Pending: the `git tag v0.1.0` (a public artifact — done on explicit go-ahead). |
+| 6 — v0.1.0 cut | 🔄 in progress | clippy clean (zero warnings: default + `postgres` + `spicedb`), `CHANGELOG.md` written, this status section. Pending: the `git tag v0.1.0` (a public artifact — done on explicit go-ahead). |
 
-107 tests passing workspace-wide (31 broker + 45 core + 11 issuer + 20 server).
+115 tests passing workspace-wide (32 broker + 45 core + 11 issuer + 27 server).
 
 ---
 
