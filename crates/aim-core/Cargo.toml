@@ -1,0 +1,23 @@
+[package]
+name = "aim-core"
+version = "0.1.0"
+edition = "2021"
+description = "aim core — types + traits + StubIssuer + StubVerifier + MemoryStore. Agent identity broker substrate (RFC 8693 token-exchange forward-compat). Wire-compatible with ferrousgate's gateway-classify::Principal."
+license = "Apache-2.0"
+repository = "https://github.com/sanguinehost/aim"
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+parking_lot = "0.12"
+
+[dev-dependencies]
+# Minimal tokio for the async tests. The dev-dep can pull more
+# than the prod runtime features for test ergonomics.
+tokio = { version = "1", features = ["rt", "macros", "rt-multi-thread"] }

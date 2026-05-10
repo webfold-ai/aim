@@ -1,0 +1,26 @@
+[package]
+name = "aim-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "aim WASM bindings — published as @sanguinehost/aim. Verify-only surface; never exposes issuance because private keys must not ship to the browser."
+license = "Apache-2.0"
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Shared types — Principal/Realm/DelegationStep travel through the
+# WASM boundary as JSON, so we need them in this crate too.
+wasm-bindgen = "0.2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+jsonwebtoken = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
