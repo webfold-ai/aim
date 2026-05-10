@@ -1,0 +1,1133 @@
+package service
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwt"
+	"github.com/rs/zerolog/log"
+
+	"github.com/highflame-ai/zeroid/domain"
+	"github.com/highflame-ai/zeroid/internal/jwtalg"
+	"github.com/highflame-ai/zeroid/internal/signing"
+	"github.com/highflame-ai/zeroid/internal/store/postgres"
+)
+
+// OAuthService handles OAuth2 grant type implementations.
+type OAuthService struct {
+	credentialSvc   *CredentialService
+	identitySvc     *IdentityService
+	oauthClientSvc  *OAuthClientService
+	apiKeyRepo      *postgres.APIKeyRepository
+	authCodeRepo    *postgres.AuthCodeRepository
+	jwksSvc         *signing.JWKSService
+	refreshTokenSvc *RefreshTokenService
+	issuer          string
+	wimseDomain     string // configurable WIMSE URI domain (e.g. "zeroid.dev")
+	hmacSecret      string // HS256 shared secret for auth code JWT verification
+	authCodeIssuer  string // expected issuer in auth code JWTs
+	// trustedServiceValidator checks if the caller is a trusted service for external principal exchange.
+	trustedServiceValidator trustedServiceValidatorFunc
+	// customGrants holds registered custom grant type handlers.
+	customGrants map[string]CustomGrantHandler
+}
+
+// CustomGrantHandler implements a custom OAuth2 grant type.
+type CustomGrantHandler func(ctx context.Context, req TokenRequest) (*domain.AccessToken, error)
+
+// Default token TTLs (used when per-client TTL is not configured).
+const (
+	defaultAccessTokenTTLWithRefresh = 3600           // 1 hour when refresh tokens provide continuity
+	defaultAccessTokenTTLNoRefresh   = 90 * 24 * 3600 // 90 days for clients without refresh_token grant
+)
+
+// reservedClaims are standard JWT and ZeroID claims that additional_claims cannot override.
+var reservedClaims = map[string]bool{
+	// RFC 7519 registered claims
+	"iss": true, "sub": true, "aud": true, "exp": true, "nbf": true, "iat": true, "jti": true,
+	// ZeroID identity claims
+	"account_id": true, "project_id": true, "user_id": true, "owner_user_id": true,
+	"external_id": true, "identity_type": true, "sub_type": true, "trust_level": true,
+	"status": true, "name": true, "framework": true, "version": true, "publisher": true,
+	"capabilities": true, "scopes": true, "grant_type": true, "delegation_depth": true,
+	"user_email": true, "user_name": true,
+	// ZeroID internal claims
+	"act": true, "token_exchange": true, "trusted_by": true,
+}
+
+// trustedServiceValidatorFunc checks whether the current request comes from a trusted
+// internal service that is allowed to perform external principal exchange.
+// The public type is zeroid.TrustedServiceValidator (hooks.go).
+type trustedServiceValidatorFunc func(ctx context.Context) (serviceName string, err error)
+
+// OAuthServiceConfig holds configuration for the OAuthService.
+type OAuthServiceConfig struct {
+	Issuer         string
+	WIMSEDomain    string
+	HMACSecret     string
+	AuthCodeIssuer string
+	// TrustedServiceValidator is called during external principal token exchange
+	// to verify the caller is a trusted internal service. If nil, external
+	// principal exchange is disabled.
+	TrustedServiceValidator trustedServiceValidatorFunc
+}
+
+// NewOAuthService creates a new OAuthService.
+func NewOAuthService(
+	credentialSvc *CredentialService,
+	identitySvc *IdentityService,
+	oauthClientSvc *OAuthClientService,
+	apiKeyRepo *postgres.APIKeyRepository,
+	authCodeRepo *postgres.AuthCodeRepository,
+	jwksSvc *signing.JWKSService,
+	refreshTokenSvc *RefreshTokenService,
+	cfg OAuthServiceConfig,
+) *OAuthService {
+	return &OAuthService{
+		credentialSvc:           credentialSvc,
+		identitySvc:             identitySvc,
+		oauthClientSvc:          oauthClientSvc,
+		apiKeyRepo:              apiKeyRepo,
+		authCodeRepo:            authCodeRepo,
+		jwksSvc:                 jwksSvc,
+		refreshTokenSvc:         refreshTokenSvc,
+		issuer:                  cfg.Issuer,
+		wimseDomain:             cfg.WIMSEDomain,
+		hmacSecret:              cfg.HMACSecret,
+		authCodeIssuer:          cfg.AuthCodeIssuer,
+		trustedServiceValidator: cfg.TrustedServiceValidator,
+	}
+}
+
+// SetTrustedServiceValidator sets the validator for external principal token exchange.
+// Can be called after construction to override the config-provided validator.
+func (s *OAuthService) SetTrustedServiceValidator(v trustedServiceValidatorFunc) {
+	s.trustedServiceValidator = v
+}
+
+// RegisterGrant registers a custom grant type handler on the OAuth service.
+func (s *OAuthService) RegisterGrant(name string, handler CustomGrantHandler) {
+	if s.customGrants == nil {
+		s.customGrants = make(map[string]CustomGrantHandler)
+	}
+	s.customGrants[name] = handler
+}
+
+// TokenRequest represents an OAuth2 token request.
+// Tenant (account_id, project_id) is required for client_credentials grant
+// (multi-tenant client_id lookup) and optional for other grants where tenant
+// is derived from the credential material (WIMSE URI, auth code JWT, etc.).
+type TokenRequest struct {
+	GrantType    string
+	ClientID     string
+	ClientSecret string
+	Scope        string
+	AccountID    string // tenant — required for client_credentials and external principal exchange
+	ProjectID    string // tenant — required for client_credentials and external principal exchange
+	Subject      string // assertion JWT for jwt_bearer grant
+	APIKey       string // zid_sk_* API key for api_key grant
+	// token_exchange (RFC 8693) fields:
+	SubjectToken     string // the subject token being exchanged
+	SubjectTokenType string // urn:ietf:params:oauth:token-type:access_token or jwt
+	ActorToken       string // the sub-agent's JWT assertion (NHI delegation only)
+	// External principal exchange fields (RFC 8693 with subject_token_type=jwt):
+	// Populated by the trusted service (e.g. admin) that already authenticated the user.
+	UserID           string         // external user ID (e.g. Clerk user ID)
+	UserEmail        string         // user email
+	UserName         string         // user display name
+	ApplicationID    string         // optional application scope
+	AdditionalClaims map[string]any // arbitrary claims to inject into the issued JWT
+	// authorization_code grant fields:
+	Code         string // HS256 auth code JWT
+	CodeVerifier string // PKCE S256 code verifier
+	RedirectURI  string // OAuth redirect URI
+	// refresh_token grant fields:
+	RefreshTokenStr string // raw refresh token (zid_rt_*)
+	// TrustedService is true when the caller has been authenticated as a trusted
+	// internal service (via AdminAuth middleware). Required for external principal exchange.
+	TrustedService bool
+}
+
+// Token handles the /oauth2/token endpoint dispatch.
+func (s *OAuthService) Token(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	switch req.GrantType {
+	case "client_credentials":
+		return s.clientCredentials(ctx, req)
+	case "urn:ietf:params:oauth:grant-type:jwt-bearer":
+		return s.jwtBearer(ctx, req)
+	case "urn:ietf:params:oauth:grant-type:token-exchange":
+		return s.tokenExchange(ctx, req)
+	case "api_key":
+		return s.apiKeyGrant(ctx, req)
+	case "authorization_code":
+		return s.authorizationCode(ctx, req)
+	case "refresh_token":
+		return s.refreshToken(ctx, req)
+	default:
+		// Check custom grant handlers registered via RegisterGrant.
+		if handler, ok := s.customGrants[req.GrantType]; ok {
+			return handler(ctx, req)
+		}
+		return nil, oauthBadRequest("unsupported_grant_type", req.GrantType)
+	}
+}
+
+func (s *OAuthService) clientCredentials(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	if req.AccountID == "" || req.ProjectID == "" {
+		return nil, oauthBadRequest("invalid_request", "account_id and project_id are required for client_credentials grant")
+	}
+
+	// Validate client credentials against the oauth_clients table.
+	client, err := s.oauthClientSvc.VerifyClientSecret(ctx, req.ClientID, req.ClientSecret)
+	if err != nil {
+		if errors.Is(err, ErrOAuthClientNotFound) || errors.Is(err, ErrInvalidClientSecret) {
+			return nil, oauthUnauthorized("invalid client credentials", err)
+		}
+		return nil, oauthUnauthorized("client verification failed", err)
+	}
+
+	// Ensure client_credentials grant is permitted.
+	allowed := slices.Contains(client.GrantTypes, "client_credentials")
+	if !allowed {
+		return nil, oauthBadRequest("unauthorized_client", "client not authorized for client_credentials grant")
+	}
+
+	// Parse and intersect requested scopes with the client's allowed scopes.
+	scopes := intersectScopes(parseScopeString(req.Scope), client.Scopes)
+
+	// Resolve the identity for this client (external_id == client_id within the tenant).
+	// Tenant comes from the token request — client registration is global.
+	identity, err := s.identitySvc.repo.GetByExternalID(ctx, req.ClientID, req.AccountID, req.ProjectID)
+	if err != nil {
+		return nil, oauthUnauthorized(fmt.Sprintf("no identity found for client_id %s", req.ClientID), err)
+	}
+	if !identity.Status.IsUsable() {
+		return nil, oauthBadRequest("invalid_grant", "identity is suspended or deactivated")
+	}
+
+	accessToken, _, err := s.credentialSvc.IssueCredential(ctx, IssueRequest{
+		Identity:  identity,
+		Scopes:    scopes,
+		GrantType: domain.GrantTypeClientCredentials,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return accessToken, nil
+}
+
+// jwtBearer implements RFC 7523: the agent presents a self-signed JWT assertion.
+// The assertion is validated against the identity's registered public_key_pem.
+// iss must equal the agent's WIMSE URI; aud must equal the issuer URL.
+func (s *OAuthService) jwtBearer(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	if req.Subject == "" {
+		return nil, oauthBadRequest("invalid_request", "subject (assertion JWT) is required for jwt_bearer grant")
+	}
+
+	// Reject alg=none / HS* before any further work — JWT-SVID §3.
+	if err := jwtalg.Validate(req.Subject); err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "assertion JWT uses an unsupported algorithm", err)
+	}
+
+	// Peek at the assertion without signature verification to extract the iss claim (WIMSE URI).
+	peeked, err := jwt.ParseInsecure([]byte(req.Subject))
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "assertion JWT is malformed", err)
+	}
+
+	wimseURI, _ := peeked.Issuer()
+	if wimseURI == "" {
+		return nil, oauthBadRequest("invalid_grant", "assertion JWT missing iss claim")
+	}
+
+	// Parse tenant from the WIMSE URI itself — no caller-supplied tenant headers needed.
+	accountID, projectID, err := s.parseWIMSEURI(wimseURI)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "invalid WIMSE URI in assertion", err)
+	}
+
+	// Resolve the identity by WIMSE URI, scoped to the tenant extracted above.
+	identity, err := s.identitySvc.repo.GetByWIMSEURI(ctx, wimseURI, accountID, projectID)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", fmt.Sprintf("unknown issuer %s", wimseURI), err)
+	}
+	if !identity.Status.IsUsable() {
+		return nil, oauthBadRequest("invalid_grant", "agent identity is suspended or deactivated")
+	}
+	if identity.PublicKeyPEM == "" {
+		return nil, oauthBadRequest("invalid_grant", fmt.Sprintf("no public key registered for identity %s — register a key before using jwt_bearer", identity.ID))
+	}
+
+	agentPubKey, err := parseECPublicKeyPEM(identity.PublicKeyPEM)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "registered public key is invalid", err)
+	}
+
+	// Fully validate the assertion JWT against the agent's registered public key.
+	assertionToken, err := jwt.Parse([]byte(req.Subject),
+		jwt.WithKey(jwa.ES256(), agentPubKey),
+		jwt.WithValidate(true),
+		jwt.WithAudience(s.issuer),
+	)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "assertion JWT validation failed", err)
+	}
+
+	// iss must match the identity's WIMSE URI.
+	if iss, _ := assertionToken.Issuer(); iss != identity.WIMSEURI {
+		return nil, oauthBadRequest("invalid_grant", "iss claim does not match identity WIMSE URI")
+	}
+
+	// Resolve the identity policy — the authority ceiling for scopes, TTL,
+	// grant types, and trust level. The policy's allowed_scopes is the
+	// canonical restriction; identity.AllowedScopes is only read as a
+	// deprecated fallback when the policy declares no scope restriction.
+	policy, err := s.identitySvc.ResolveCredentialPolicy(ctx, identity)
+	if err != nil {
+		return nil, oauthServerError("failed to resolve identity credential policy", err)
+	}
+	scopes := intersectScopes(parseScopeString(req.Scope), effectiveAllowedScopes(policy, identity))
+
+	accessToken, _, err := s.credentialSvc.IssueCredential(ctx, IssueRequest{
+		Identity:         identity,
+		IdentityPolicyID: policy.ID,
+		Scopes:           scopes,
+		GrantType:        domain.GrantTypeJWTBearer,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return accessToken, nil
+}
+
+// tokenExchange implements RFC 8693 for agent-to-agent delegation.
+//
+// An orchestrator agent delegates a downscoped credential to a sub-agent.
+// The orchestrator proves its current authority via subject_token (its active JWT).
+// The sub-agent proves its identity via actor_token (a self-signed JWT assertion,
+// same mechanism as jwt_bearer). The issued credential carries:
+//
+//	sub  = sub-agent's WIMSE URI  (who holds/uses this token; authz checks sub-agent's policies)
+//	act  = {"sub": orchestrator's WIMSE URI}  (RFC 8693 section 4.1 delegation chain for audit)
+//	scopes = requested intersection of orchestrator's granted scopes intersection of sub-agent's allowed_scopes
+//
+// Both parties must belong to the same tenant. The sub-agent must have a registered
+// public key (same requirement as jwt_bearer).
+func (s *OAuthService) tokenExchange(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	if req.SubjectToken == "" {
+		return nil, oauthBadRequest("invalid_request", "subject_token is required for token_exchange grant")
+	}
+
+	// RFC 8693 defines two exchange modes:
+	//   1. NHI delegation: subject_token (orchestrator) + actor_token (sub-agent) → delegated token
+	//   2. External principal exchange: subject_token (external JWT) from a trusted service → zeroid token
+	// Mode is determined by the presence of actor_token.
+	if req.ActorToken == "" {
+		return s.ExternalPrincipalExchange(ctx, req)
+	}
+
+	// Step 1: Verify the subject_token (orchestrator's active access token).
+	// Accept both ES256 and RS256 tokens — the library matches kid + alg from the JWKS.
+	subjectParsed, err := s.parseToken(req.SubjectToken, true)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "subject_token validation failed", err)
+	}
+
+	subjectJTI, _ := subjectParsed.JwtID()
+	if subjectJTI == "" {
+		return nil, oauthBadRequest("invalid_grant", "subject_token missing jti claim")
+	}
+
+	// Check that the credential has not been revoked.
+	subjectCred, active, err := s.credentialSvc.IntrospectToken(ctx, subjectJTI)
+	if err != nil || subjectCred == nil || !active {
+		return nil, oauthBadRequest("invalid_grant", "subject_token is inactive or has been revoked")
+	}
+
+	// Step 2: Verify the actor_token (sub-agent's signed JWT assertion).
+	// Reject alg=none / HS* before any further work — JWT-SVID §3.
+	if err := jwtalg.Validate(req.ActorToken); err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "actor_token uses an unsupported algorithm", err)
+	}
+	actorPeeked, err := jwt.ParseInsecure([]byte(req.ActorToken))
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "actor_token is malformed", err)
+	}
+
+	actorWIMSEURI, _ := actorPeeked.Issuer()
+	if actorWIMSEURI == "" {
+		return nil, oauthBadRequest("invalid_grant", "actor_token missing iss claim")
+	}
+
+	// Derive the tenant from the actor's WIMSE URI.
+	accountID, projectID, err := s.parseWIMSEURI(actorWIMSEURI)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "actor_token iss is not a valid WIMSE URI", err)
+	}
+
+	// Subject and actor must belong to the same tenant.
+	if accountID != subjectCred.AccountID || projectID != subjectCred.ProjectID {
+		return nil, oauthBadRequest("invalid_grant", "subject_token and actor_token must belong to the same tenant")
+	}
+
+	// Look up the actor (sub-agent) identity.
+	actorIdentity, err := s.identitySvc.repo.GetByWIMSEURI(ctx, actorWIMSEURI, accountID, projectID)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", fmt.Sprintf("unknown actor identity %s", actorWIMSEURI), err)
+	}
+	if !actorIdentity.Status.IsUsable() {
+		return nil, oauthBadRequest("invalid_grant", "actor identity is suspended or deactivated")
+	}
+	if actorIdentity.PublicKeyPEM == "" {
+		return nil, oauthBadRequest("invalid_grant", fmt.Sprintf("no public key registered for actor identity %s — register a key before using token_exchange", actorIdentity.ID))
+	}
+
+	// Fully validate the actor_token against the sub-agent's registered public key.
+	actorPubKey, err := parseECPublicKeyPEM(actorIdentity.PublicKeyPEM)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "actor's registered public key is invalid", err)
+	}
+
+	validatedActorToken, err := jwt.Parse([]byte(req.ActorToken),
+		jwt.WithKey(jwa.ES256(), actorPubKey),
+		jwt.WithValidate(true),
+		jwt.WithAudience(s.issuer),
+	)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "actor_token validation failed", err)
+	}
+	if iss, _ := validatedActorToken.Issuer(); iss != actorIdentity.WIMSEURI {
+		return nil, oauthBadRequest("invalid_grant", "actor_token iss does not match actor identity WIMSE URI")
+	}
+
+	// Step 3: Resolve the actor's identity policy — the authority ceiling
+	// for delegation. Scopes, max_delegation_depth, required_trust_level,
+	// and the token_exchange grant type allow-list are all enforced from
+	// this policy by IssueCredential (see CredentialService).
+	actorPolicy, err := s.identitySvc.ResolveCredentialPolicy(ctx, actorIdentity)
+	if err != nil {
+		return nil, oauthServerError("failed to resolve actor credential policy", err)
+	}
+
+	// Step 4: Compute the granted scopes as the three-way intersection of
+	// requested ∩ orchestrator.granted ∩ actor.policy.allowed_scopes. When
+	// the policy declares no scope restriction we fall back to the legacy
+	// identity.AllowedScopes for backward compat during the deprecation
+	// window. The orchestrator's granted scopes remain authoritative for
+	// what can be delegated — a sub-agent can never receive more than its
+	// principal currently holds, per RFC 8693 intent.
+	requestedScopes := parseScopeString(req.Scope)
+	actorAllowed := effectiveAllowedScopes(actorPolicy, actorIdentity)
+	orchSet := make(map[string]bool, len(subjectCred.Scopes))
+	for _, s := range subjectCred.Scopes {
+		orchSet[s] = true
+	}
+	var scopes []string
+	if len(actorAllowed) == 0 {
+		// Actor has no scope restriction → intersection is requested ∩ orchestrator.
+		for _, s := range requestedScopes {
+			if orchSet[s] {
+				scopes = append(scopes, s)
+			}
+		}
+	} else {
+		actorSet := make(map[string]bool, len(actorAllowed))
+		for _, s := range actorAllowed {
+			actorSet[s] = true
+		}
+		for _, s := range requestedScopes {
+			if orchSet[s] && actorSet[s] {
+				scopes = append(scopes, s)
+			}
+		}
+	}
+	if len(scopes) == 0 {
+		return nil, oauthBadRequest("invalid_scope", "requested scopes are not available for delegation")
+	}
+
+	// Step 5: Compute delegation depth (increment from orchestrator's depth).
+	// jwx v4: jwt.Get[float64] replaces the v2 Token.Get + assertion. JSON
+	// numbers decode as float64 regardless of integer intent.
+	var parentDepth int
+	if d, err := jwt.Get[float64](subjectParsed, "delegation_depth"); err == nil {
+		parentDepth = int(d)
+	}
+
+	delegatedBy, _ := subjectParsed.Subject()
+
+	// Step 6: Issue a delegated credential for the sub-agent. The full
+	// policy constraint set (delegation depth ceiling, required trust
+	// level, allowed grant types, max TTL) is enforced inside
+	// IssueCredential against actor.IdentityPolicyID.
+	accessToken, _, err := s.credentialSvc.IssueCredential(ctx, IssueRequest{
+		Identity:         actorIdentity,
+		IdentityPolicyID: actorPolicy.ID,
+		Scopes:           scopes,
+		GrantType:        domain.GrantTypeTokenExchange,
+		DelegatedBy:      delegatedBy,
+		ParentJTI:        subjectJTI,
+		DelegationDepth:  parentDepth + 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return accessToken, nil
+}
+
+// externalPrincipalExchange handles RFC 8693 token exchange for externally-authenticated
+// principals (e.g. human users authenticated by Clerk, Google, Okta).
+//
+// A trusted internal service (e.g. an admin gateway) authenticates the external principal,
+// resolves tenant context, and calls the token endpoint with:
+//
+//	grant_type=urn:ietf:params:oauth:grant-type:token-exchange
+//	subject_token=<external_jwt>
+//	subject_token_type=urn:ietf:params:oauth:token-type:jwt
+//	account_id=<resolved_tenant>
+//	project_id=<resolved_tenant>
+//	user_id=<external_user_id>
+//
+// ZeroID trusts the caller (verified by TrustedServiceValidator), does not re-verify the
+// external JWT (the trusted service already did), and issues a ZeroID-signed RS256 token
+// with the external principal's claims embedded.
+// ExternalPrincipalExchange issues an RS256 token for an externally-authenticated principal.
+// Exported so deployers can call it from custom grant handlers.
+func (s *OAuthService) ExternalPrincipalExchange(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	// Step 1: Verify the caller is a trusted internal service.
+	if s.trustedServiceValidator == nil {
+		return nil, oauthBadRequest("invalid_grant", "external principal exchange is not configured")
+	}
+	serviceName, err := s.trustedServiceValidator(ctx)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "caller is not a trusted service", err)
+	}
+
+	// Step 2: Validate required fields. The trusted service is responsible for
+	// authenticating the external principal and resolving tenant context.
+	if req.AccountID == "" || req.ProjectID == "" {
+		return nil, oauthBadRequest("invalid_request", "account_id and project_id are required for external principal exchange")
+	}
+	if req.UserID == "" {
+		return nil, oauthBadRequest("invalid_request", "user_id is required for external principal exchange")
+	}
+
+	// Step 3: Resolve the identity for the token.
+	// When ApplicationID is set, look up the real identity from the DB so the JWT
+	// carries the full identity claims (external_id, identity_type, sub_type, trust_level).
+	// Fails if the identity doesn't exist or doesn't belong to the tenant (IDOR protection).
+	// When ApplicationID is absent, fall back to a synthetic identity for the external principal.
+	var identity *domain.Identity
+	if req.ApplicationID != "" {
+		resolved, err := s.identitySvc.GetIdentity(ctx, req.ApplicationID, req.AccountID, req.ProjectID)
+		if err != nil {
+			return nil, fmt.Errorf("invalid_request: application_id %s not found or access denied", req.ApplicationID)
+		}
+		if !resolved.Status.IsUsable() {
+			return nil, oauthBadRequest("invalid_grant", "identity is suspended or deactivated")
+		}
+		identity = resolved
+	} else {
+		identity = &domain.Identity{
+			AccountID:    req.AccountID,
+			ProjectID:    req.ProjectID,
+			IdentityType: domain.IdentityTypeService,
+			Status:       domain.IdentityStatusActive,
+		}
+	}
+
+	// Step 4: Build custom claims for the external principal.
+	customClaims := map[string]any{
+		"token_exchange": "external_principal",
+		"trusted_by":     serviceName,
+	}
+	// Merge caller-provided additional claims (deployment-specific fields like gateway_id).
+	// Blocklist prevents overriding standard JWT/ZeroID claims.
+	for k, v := range req.AdditionalClaims {
+		if reservedClaims[k] {
+			continue
+		}
+		customClaims[k] = v
+	}
+
+	// Step 5: Issue an RS256 token. RS256 is used for human/SDK tokens to distinguish
+	// them from ES256 NHI tokens in downstream verification.
+	scopes := parseScopeString(req.Scope)
+	accessToken, _, err := s.credentialSvc.IssueCredential(ctx, IssueRequest{
+		Identity:        identity,
+		GrantType:       domain.GrantTypeTokenExchange,
+		Scopes:          scopes,
+		UseRS256:        true,
+		SubjectOverride: req.UserID,
+		UserEmail:       req.UserEmail,
+		UserName:        req.UserName,
+		ApplicationID:   req.ApplicationID,
+		TTL:             900, // 15 minutes — short-lived for external principals
+		CustomClaims:    customClaims,
+	})
+	if err != nil {
+		return nil, oauthServerError("failed to issue external principal token", err)
+	}
+
+	accessToken.AccountID = req.AccountID
+	accessToken.ProjectID = req.ProjectID
+	accessToken.UserID = req.UserID
+
+	return accessToken, nil
+}
+
+// apiKeyGrant validates a zid_sk_* API key and issues an RS256 JWT.
+// Tenant is derived from the API key record — no caller-supplied headers needed.
+func (s *OAuthService) apiKeyGrant(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	if req.APIKey == "" {
+		return nil, oauthBadRequest("invalid_request", "api_key is required for api_key grant")
+	}
+
+	if !s.jwksSvc.HasRSAKeys() {
+		return nil, oauthServerError("api_key grant requires RSA keys to be configured", nil)
+	}
+
+	// Hash the API key with SHA-256 to look up in the database.
+	hash := sha256.Sum256([]byte(req.APIKey))
+	keyHash := hex.EncodeToString(hash[:])
+
+	sk, err := s.apiKeyRepo.GetByKeyHash(ctx, keyHash)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "invalid api key", err)
+	}
+
+	// Build a synthetic identity for the API key holder.
+	// API keys may or may not be linked to an identity.
+	var identity *domain.Identity
+	if sk.IdentityID != "" {
+		// Key is linked to an identity — look up the full record.
+		identity, err = s.identitySvc.repo.GetByID(ctx, sk.IdentityID, sk.AccountID, sk.ProjectID)
+		if err != nil {
+			log.Warn().Str("identity_id", sk.IdentityID).Str("key_id", sk.ID).Msg("API key linked to unknown identity_id, issuing without identity")
+			identity = nil
+		} else if !identity.Status.IsUsable() {
+			return nil, oauthBadRequest("invalid_grant", "identity is suspended or deactivated")
+		}
+	}
+
+	if identity == nil {
+		// No identity — build a minimal one from the API key metadata.
+		// ID is left empty so identity_id is stored as NULL in issued_credentials.
+		identity = &domain.Identity{
+			AccountID: sk.AccountID,
+			ProjectID: sk.ProjectID,
+			Status:    domain.IdentityStatusActive,
+		}
+	}
+
+	// Resolve the identity policy (authority ceiling) whenever the key is
+	// linked to a real identity. api_key tokens then pass through both
+	// layers of policy enforcement: the identity policy and the key's
+	// own (optionally narrower) policy.
+	var identityPolicyID string
+	var identityPolicyScopes []string
+	if identity != nil && identity.ID != "" {
+		ip, err := s.identitySvc.ResolveCredentialPolicy(ctx, identity)
+		if err != nil {
+			return nil, oauthServerError("failed to resolve identity credential policy", err)
+		}
+		identityPolicyID = ip.ID
+		identityPolicyScopes = ip.AllowedScopes
+	}
+
+	// Scope resolution chain (narrowest wins):
+	//   requested
+	//     ∩ key.scopes               (per-key legacy restriction, if set)
+	//     ∩ key.policy.allowed_scopes (per-credential restriction)
+	//     ∩ identity.policy.allowed_scopes (authority ceiling)
+	//     ∩ identity.allowed_scopes  (deprecated fallback when policies are wide open)
+	// intersectScopes treats an empty allowed list as "no restriction" so
+	// chaining naturally short-circuits layers that don't restrict.
+	scopes := parseScopeString(req.Scope)
+	scopes = intersectScopes(scopes, sk.Scopes)
+	if sk.CredentialPolicyID != "" && s.credentialSvc.policySvc != nil {
+		// Hard fail rather than silently skip the intersection: a
+		// transient DB error during scope resolution must not widen
+		// authority. IssueCredential's own policy lookup is a separate
+		// layer — we don't want to degrade layer one on the expectation
+		// that layer two will catch the miss, especially since a DB
+		// blip would likely fail there too with a less specific error.
+		// Same-shape failure matches jwtBearer/tokenExchange above.
+		kp, err := s.credentialSvc.policySvc.GetPolicy(ctx, sk.CredentialPolicyID, sk.AccountID, sk.ProjectID)
+		if err != nil {
+			return nil, oauthServerError("failed to resolve API key credential policy", err)
+		}
+		scopes = intersectScopes(scopes, kp.AllowedScopes)
+	}
+	scopes = intersectScopes(scopes, identityPolicyScopes)
+	if len(identityPolicyScopes) == 0 && identity != nil {
+		scopes = intersectScopes(scopes, identity.AllowedScopes)
+	}
+
+	accessToken, _, err := s.credentialSvc.IssueCredential(ctx, IssueRequest{
+		Identity:           identity,
+		IdentityPolicyID:   identityPolicyID,
+		CredentialPolicyID: sk.CredentialPolicyID,
+		Scopes:             scopes,
+		GrantType:          domain.GrantTypeAPIKey,
+		UseRS256:           true,
+		// sub = WIMSE URI (the identity), not the creator.
+		// owner_user_id is set from Identity.OwnerUserID automatically.
+		// The creator is the acting user (the developer using the SDK right now).
+		ActingUserID: sk.CreatedBy,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Populate convenience fields on response so callers don't need to decode the JWT.
+	accessToken.AccountID = sk.AccountID
+	accessToken.ProjectID = sk.ProjectID
+	accessToken.UserID = sk.CreatedBy
+	if identity != nil {
+		accessToken.ExternalID = identity.ExternalID
+	}
+
+	// Update last_used metadata asynchronously (best-effort).
+	go func() {
+		_ = s.apiKeyRepo.UpdateLastUsed(context.Background(), sk.ID, "")
+	}()
+
+	return accessToken, nil
+}
+
+// authorizationCode handles the PKCE authorization code grant (RFC 6749 section 4.1).
+// Auth codes are HS256 JWTs containing all tenant context.
+// Token behaviour is derived from the client's registered grant_types:
+//   - Clients with "refresh_token" grant: short-lived (1h) access token + rotating refresh token.
+//   - Clients without: long-lived (90-day) access token, no refresh token.
+//
+// Each auth code is single-use per RFC 6749 §4.1.2. On first exchange, the code
+// is atomically marked as consumed. Replays are rejected with invalid_grant and
+// all tokens issued from the original exchange are revoked.
+func (s *OAuthService) authorizationCode(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	if req.Code == "" || req.CodeVerifier == "" || req.ClientID == "" || req.RedirectURI == "" {
+		return nil, oauthBadRequest("invalid_request", "code, code_verifier, client_id, and redirect_uri are required")
+	}
+
+	if s.hmacSecret == "" {
+		return nil, oauthServerError("authorization_code grant requires HMAC secret to be configured", nil)
+	}
+
+	// Decode the auth code first — tenant context (account_id, project_id) lives
+	// inside the signed JWT, not in caller-supplied headers.
+	authCode, err := decodeAuthCodeJWT(req.Code, s.hmacSecret, s.authCodeIssuer)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "invalid authorization code", err)
+	}
+
+	if authCode.ClientID != req.ClientID {
+		return nil, oauthBadRequest("invalid_grant", "client_id mismatch")
+	}
+
+	// Look up the client in the registry — this is the authoritative check.
+	// GetPublicClient verifies the client is active and registered; no secret
+	// is required because PKCE provides the proof of possession.
+	oauthClient, err := s.oauthClientSvc.GetPublicClient(ctx, req.ClientID)
+	if err != nil {
+		return nil, oauthUnauthorized("unknown or inactive client_id", err)
+	}
+
+	// Verify the client is authorised to use the authorization_code grant.
+	grantAllowed := slices.Contains(oauthClient.GrantTypes, string(domain.GrantTypeAuthorizationCode))
+	if !grantAllowed {
+		return nil, oauthBadRequest("unauthorized_client", "client is not authorized for authorization_code grant")
+	}
+
+	if normalizeLoopback(authCode.RedirectURI) != normalizeLoopback(req.RedirectURI) {
+		return nil, oauthBadRequest("invalid_grant", "redirect_uri mismatch")
+	}
+
+	if !verifyCodeChallenge(req.CodeVerifier, authCode.CodeChallenge) {
+		return nil, oauthBadRequest("invalid_grant", "PKCE verification failed")
+	}
+
+	// ── Single-use enforcement (RFC 6749 §4.1.2) ────────────────────────
+	// Placed after all validation (client, redirect_uri, PKCE) so an
+	// attacker who intercepts a code but doesn't know the verifier cannot
+	// burn it by sending a request with a wrong verifier.
+	//
+	// Consume → IssueCredential → IssueRefreshToken → UpdateTokenInfo is
+	// not transactional. A replay arriving between Consume and
+	// UpdateTokenInfo is still rejected (the critical correctness
+	// property), but revokeAuthCodeTokens may find CredentialJTI unset and
+	// leave the in-flight exchange's tokens valid. RFC 6749 §4.1.2 says
+	// "SHOULD revoke" — best-effort revocation is acceptable here.
+	consumed, err := s.authCodeRepo.Consume(ctx, &domain.AuthCode{
+		JTI:       authCode.JTI,
+		ClientID:  authCode.ClientID,
+		AccountID: authCode.AccountID,
+		ProjectID: authCode.ProjectID,
+		ExpiresAt: authCode.ExpiresAt,
+	})
+	if err != nil {
+		return nil, oauthServerError("failed to check authorization code usage", err)
+	}
+	if !consumed {
+		s.revokeAuthCodeTokens(ctx, authCode.JTI)
+		return nil, oauthBadRequest("invalid_grant", "authorization code has already been used")
+	}
+
+	// Determine access token TTL.
+	// Priority: per-client config > grant-type-based default > server default.
+	hasRefreshGrant := slices.Contains(oauthClient.GrantTypes, string(domain.GrantTypeRefreshToken))
+
+	ttl := oauthClient.AccessTokenTTL
+	if ttl <= 0 {
+		// No per-client TTL — use grant-type-based defaults.
+		ttl = defaultAccessTokenTTLNoRefresh
+		if hasRefreshGrant {
+			ttl = defaultAccessTokenTTLWithRefresh
+		}
+	}
+
+	// Auth code JWT is self-contained — tenant context comes from the auth code.
+	identity := &domain.Identity{
+		AccountID: authCode.AccountID,
+		ProjectID: authCode.ProjectID,
+		Status:    domain.IdentityStatusActive,
+	}
+
+	accessToken, _, err := s.credentialSvc.IssueCredential(ctx, IssueRequest{
+		Identity:        identity,
+		GrantType:       domain.GrantTypeAuthorizationCode,
+		UseRS256:        true,
+		SubjectOverride: authCode.UserID,
+		ApplicationID:   authCode.ClientID,
+		TTL:             ttl,
+		Scopes:          authCode.Scopes,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	accessToken.AccountID = authCode.AccountID
+	accessToken.ProjectID = authCode.ProjectID
+	accessToken.UserID = authCode.UserID
+
+	var refreshFamilyID string
+
+	// Issue refresh token when the client is registered for the refresh_token grant.
+	if hasRefreshGrant && s.refreshTokenSvc != nil {
+		rtResult, rtErr := s.refreshTokenSvc.IssueRefreshToken(ctx, &RefreshTokenParams{
+			ClientID:  req.ClientID,
+			AccountID: authCode.AccountID,
+			ProjectID: authCode.ProjectID,
+			UserID:    authCode.UserID,
+			Scopes:    strings.Join(authCode.Scopes, " "),
+			TTL:       oauthClient.RefreshTokenTTL,
+		})
+		if rtErr != nil {
+			log.Error().Err(rtErr).Msg("Failed to issue refresh token — returning access token only")
+		} else {
+			accessToken.RefreshToken = rtResult.RawToken
+			refreshFamilyID = rtResult.FamilyID
+		}
+	}
+
+	// Store token info so replay detection can revoke these tokens later.
+	if updateErr := s.authCodeRepo.UpdateTokenInfo(ctx, authCode.JTI, accessToken.JTI, refreshFamilyID); updateErr != nil {
+		log.Error().Err(updateErr).Str("auth_code_jti", authCode.JTI).Msg("Failed to store auth code token info for replay revocation")
+	}
+
+	return accessToken, nil
+}
+
+// revokeAuthCodeTokens revokes the access token and refresh token family that
+// were issued when the auth code was first exchanged. Per RFC 6749 §4.1.2:
+// "the authorization server [...] SHOULD revoke all tokens previously issued
+// based on that authorization code."
+func (s *OAuthService) revokeAuthCodeTokens(ctx context.Context, codeJTI string) {
+	record, err := s.authCodeRepo.GetByJTI(ctx, codeJTI)
+	if err != nil {
+		log.Warn().Err(err).Str("auth_code_jti", codeJTI).Msg("Auth code replay: could not look up original exchange for revocation")
+		return
+	}
+
+	if record.CredentialJTI != nil && *record.CredentialJTI != "" {
+		cred, _, introspectErr := s.credentialSvc.IntrospectToken(ctx, *record.CredentialJTI)
+		if introspectErr != nil {
+			log.Error().Err(introspectErr).Str("credential_jti", *record.CredentialJTI).Msg("Auth code replay: failed to introspect access token for revocation")
+		} else if cred != nil {
+			if revokeErr := s.credentialSvc.RevokeCredential(ctx, cred.ID, cred.AccountID, cred.ProjectID, "auth_code_replay"); revokeErr != nil {
+				log.Error().Err(revokeErr).Str("credential_jti", *record.CredentialJTI).Msg("Auth code replay: failed to revoke access token")
+			} else {
+				log.Warn().Str("credential_jti", *record.CredentialJTI).Msg("Auth code replay: revoked access token from original exchange")
+			}
+		}
+	}
+
+	if record.RefreshFamilyID != nil && *record.RefreshFamilyID != "" && s.refreshTokenSvc != nil {
+		count, revokeErr := s.refreshTokenSvc.RevokeFamily(ctx, *record.RefreshFamilyID)
+		if revokeErr != nil {
+			log.Error().Err(revokeErr).Str("family_id", *record.RefreshFamilyID).Msg("Auth code replay: failed to revoke refresh token family")
+		} else if count > 0 {
+			log.Warn().Str("family_id", *record.RefreshFamilyID).Int64("count", count).Msg("Auth code replay: revoked refresh token family from original exchange")
+		}
+	}
+}
+
+// refreshToken handles the refresh_token grant (RFC 6749 section 6).
+// Implements single-use rotation with family-based reuse detection.
+func (s *OAuthService) refreshToken(ctx context.Context, req TokenRequest) (*domain.AccessToken, error) {
+	if req.RefreshTokenStr == "" || req.ClientID == "" {
+		return nil, oauthBadRequest("invalid_request", "refresh_token and client_id are required")
+	}
+
+	if s.refreshTokenSvc == nil {
+		return nil, oauthServerError("refresh tokens not configured", nil)
+	}
+
+	// Look up client to get per-client TTL settings.
+	var accessTTL, refreshTokenTTL int
+	if oauthClient, err := s.oauthClientSvc.GetClientByClientID(ctx, req.ClientID); err == nil {
+		accessTTL = oauthClient.AccessTokenTTL
+		refreshTokenTTL = oauthClient.RefreshTokenTTL
+	} else {
+		log.Warn().Err(err).Str("client_id", req.ClientID).Msg("failed to get oauth client for TTL override, using defaults")
+	}
+
+	if accessTTL <= 0 {
+		accessTTL = defaultAccessTokenTTLWithRefresh
+	}
+
+	oldToken, newRT, err := s.refreshTokenSvc.RotateRefreshToken(ctx, req.RefreshTokenStr, refreshTokenTTL)
+	if err != nil {
+		return nil, oauthBadRequestCause("invalid_grant", "invalid or expired refresh token", err)
+	}
+
+	if oldToken.ClientID != req.ClientID {
+		return nil, oauthBadRequest("invalid_grant", "client_id mismatch")
+	}
+
+	identity := &domain.Identity{
+		AccountID: oldToken.AccountID,
+		ProjectID: oldToken.ProjectID,
+		Status:    domain.IdentityStatusActive,
+	}
+
+	accessToken, _, err := s.credentialSvc.IssueCredential(ctx, IssueRequest{
+		Identity:        identity,
+		GrantType:       domain.GrantTypeRefreshToken,
+		UseRS256:        true,
+		SubjectOverride: oldToken.UserID,
+		ApplicationID:   oldToken.ClientID,
+		TTL:             accessTTL,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	accessToken.AccountID = oldToken.AccountID
+	accessToken.ProjectID = oldToken.ProjectID
+	accessToken.UserID = oldToken.UserID
+	accessToken.RefreshToken = newRT.RawToken
+
+	return accessToken, nil
+}
+
+// parseECPublicKeyPEM parses a PEM-encoded EC public key and validates it is P-256.
+// Only P-256 keys are accepted because ZeroID exclusively uses ES256 (RFC 7518 section 3.4).
+func parseECPublicKeyPEM(pemStr string) (*ecdsa.PublicKey, error) {
+	block, _ := pem.Decode([]byte(pemStr))
+	if block == nil {
+		return nil, fmt.Errorf("failed to decode PEM block")
+	}
+	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	ecKey, ok := pub.(*ecdsa.PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("key is not an ECDSA public key")
+	}
+	if ecKey.Curve != elliptic.P256() {
+		return nil, fmt.Errorf("key must use P-256 curve (got %s)", ecKey.Curve.Params().Name)
+	}
+	return ecKey, nil
+}
+
+// Introspect implements RFC 7662 token introspection.
+// Returns {active:false} for any invalid/expired/revoked/unknown token — never an error.
+func (s *OAuthService) Introspect(ctx context.Context, tokenStr string) (map[string]any, error) {
+	inactive := map[string]any{"active": false}
+
+	parsed, err := s.parseToken(tokenStr, true)
+	if err != nil {
+		return inactive, nil // malformed, expired, or invalid — return active:false, no error
+	}
+
+	jti, _ := parsed.JwtID()
+	if jti == "" {
+		return inactive, nil
+	}
+
+	cred, active, err := s.credentialSvc.IntrospectToken(ctx, jti)
+	if err != nil || cred == nil {
+		return inactive, nil
+	}
+	if !active {
+		return inactive, nil
+	}
+
+	scopes := cred.Scopes
+
+	// jwx v4: every accessor returns (value, present). Capture once and unix
+	// only the timestamp pair; missing iat/exp falls through as zero, which
+	// is acceptable because parseToken(validate=true) already enforced exp.
+	sub, _ := parsed.Subject()
+	iss, _ := parsed.Issuer()
+	iat, _ := parsed.IssuedAt()
+	exp, _ := parsed.Expiration()
+	result := map[string]any{
+		"active":     true,
+		"sub":        sub,
+		"iss":        iss,
+		"jti":        jti,
+		"iat":        iat.Unix(),
+		"exp":        exp.Unix(),
+		"scope":      strings.Join(scopes, " "),
+		"account_id": cred.AccountID,
+		"project_id": cred.ProjectID,
+	}
+
+	// Custom claims via the v4 generic accessor. jwt.Get[any] survives both
+	// string and structured shapes (e.g. act is a nested object).
+	for _, claim := range []string{"agent_id", "trust_level", "identity_type", "external_id", "delegation_depth", "act"} {
+		if v, err := jwt.Get[any](parsed, claim); err == nil {
+			result[claim] = v
+		}
+	}
+
+	return result, nil
+}
+
+// Revoke implements RFC 7009 token revocation.
+// The caller need only present the token — tenant is derived from the credential record.
+// Per RFC 7009 section 2.2, always returns nil (success) even for unknown or already-revoked tokens.
+func (s *OAuthService) Revoke(ctx context.Context, tokenStr string) error {
+	// Parse without full validation — token may already be expired but still revocable.
+	parsed, err := s.parseToken(tokenStr, false)
+	if err != nil {
+		return nil // malformed or invalid — treat as not found per RFC 7009 section 2.2
+	}
+
+	jti, _ := parsed.JwtID()
+	if jti == "" {
+		return nil
+	}
+
+	cred, err := s.credentialSvc.repo.GetByJTI(ctx, jti)
+	if err != nil {
+		return nil // not found — treat as success per RFC 7009 section 2.2
+	}
+
+	// Already revoked or expired — success per RFC 7009.
+	if cred.IsRevoked || time.Now().After(cred.ExpiresAt) {
+		return nil
+	}
+
+	// Tenant is taken from the credential record — not caller-supplied headers.
+	return s.credentialSvc.RevokeCredential(ctx, cred.ID, cred.AccountID, cred.ProjectID, "oauth2_revocation")
+}
+
+// parseToken verifies a JWT against the JWKS keyset. The library matches
+// the token's kid + alg headers to the correct key automatically.
+// If validate is true, expiry/nbf checks are enforced; if false, only signature is checked.
+func (s *OAuthService) parseToken(tokenStr string, validate bool) (jwt.Token, error) {
+	// Belt-and-braces. WithKeySet trusts the key's own alg, so this isn't
+	// exploitable today — but if the bundle ever ships a key without alg,
+	// the verifier's fallback widens. Cheaper to gate up-front.
+	if err := jwtalg.Validate(tokenStr); err != nil {
+		return nil, err
+	}
+	return jwt.Parse([]byte(tokenStr),
+		jwt.WithKeySet(s.jwksSvc.KeySet()),
+		jwt.WithValidate(validate),
+	)
+}
+
+// parseWIMSEURI extracts the account_id and project_id embedded in a WIMSE URI.
+// Expected format: spiffe://{domain}/{account_id}/{project_id}/{identity_type}/{external_id}
+func (s *OAuthService) parseWIMSEURI(wimseURI string) (accountID, projectID string, err error) {
+	prefix := "spiffe://" + s.wimseDomain + "/"
+	if !strings.HasPrefix(wimseURI, prefix) {
+		return "", "", fmt.Errorf("WIMSE URI must start with %s", prefix)
+	}
+	// Parts after the prefix: [account_id, project_id, identity_type, external_id]
+	parts := strings.SplitN(strings.TrimPrefix(wimseURI, prefix), "/", 4)
+	if len(parts) != 4 || parts[0] == "" || parts[1] == "" {
+		return "", "", fmt.Errorf("malformed WIMSE URI: expected spiffe://%s/{account}/{project}/{identity_type}/{id}", s.wimseDomain)
+	}
+	return parts[0], parts[1], nil
+}
+
+// parseScopeString splits a space-delimited scope string into a slice.
+func parseScopeString(scope string) []string {
+	if scope == "" {
+		return nil
+	}
+	return strings.Fields(scope)
+}
+
+// effectiveAllowedScopes returns the scope ceiling to apply for grant flows
+// that are not credential-backed (jwt_bearer, token_exchange actor). When the
+// identity's credential policy declares a non-empty allowed_scopes list, that
+// list is authoritative. When the policy does not restrict scopes, we fall
+// back to the deprecated identity.AllowedScopes field for one release cycle
+// so tenants that set scope ceilings on the identity row pre-migration-008
+// keep working. Callers should migrate restrictions onto the policy's
+// allowed_scopes and drop reliance on this fallback.
+func effectiveAllowedScopes(policy *domain.CredentialPolicy, identity *domain.Identity) []string {
+	if policy != nil && len(policy.AllowedScopes) > 0 {
+		return policy.AllowedScopes
+	}
+	if identity != nil {
+		return identity.AllowedScopes
+	}
+	return nil
+}
+
+// intersectScopes returns the subset of requested scopes that are in the allowed set.
+//
+// Two special cases follow RFC 6749 section 3.3:
+//   - If allowed is empty the identity has no scope restriction; return requested as-is.
+//   - If requested is empty the client omitted the scope parameter; grant all allowed
+//     scopes as the pre-defined default (RFC 6749 section 3.3 requires a default or failure).
+func intersectScopes(requested, allowed []string) []string {
+	if len(allowed) == 0 {
+		return requested
+	}
+	if len(requested) == 0 {
+		return allowed
+	}
+	set := make(map[string]bool, len(allowed))
+	for _, s := range allowed {
+		set[s] = true
+	}
+	var result []string
+	for _, s := range requested {
+		if set[s] {
+			result = append(result, s)
+		}
+	}
+	return result
+}
