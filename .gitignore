@@ -1,0 +1,17 @@
+/target
+**/*.rs.bk
+.env
+*.log
+
+# OpenTofu / Terraform
+deploy/tofu/terraform.tfvars
+deploy/tofu/*.tfstate
+deploy/tofu/*.tfstate.*
+deploy/tofu/.terraform/
+deploy/tofu/crash.log
+
+# Ansible
+deploy/ansible/inventory.ini
+deploy/ansible/group_vars/all.yml
+deploy/ansible/.ansible/
+*.retry

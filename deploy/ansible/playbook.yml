@@ -1,0 +1,85 @@
+---
+# Deploy the pii-svc docker-compose stack to the target host.
+#
+#   ansible-galaxy collection install -r requirements.yml
+#   cp inventory.ini.example inventory.ini          # or paste the OpenTofu output
+#   cp group_vars/all.yml.example group_vars/all.yml && ansible-vault encrypt group_vars/all.yml
+#   ansible-playbook playbook.yml --ask-vault-pass
+#
+# cloud-init (deploy/tofu) already installs Docker + the compose plugin; the "Install Docker"
+# task is a fallback for hand-rolled hosts.
+
+- name: pii-svc (docker compose)
+  hosts: pii-svc
+  become: true
+
+  vars:
+    repo_root: "{{ playbook_dir }}/../.." # the pii-svc/ checkout
+    pii_svc_port: "{{ pii_svc_port | default(7780) }}"
+
+  tasks:
+    - name: Base packages
+      ansible.builtin.apt:
+        name: [ca-certificates, curl]
+        state: present
+        update_cache: true
+
+    - name: Install Docker (fallback if missing)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        curl -fsSL https://get.docker.com | sh
+      args:
+        creates: /usr/bin/docker
+
+    - name: Verify the compose plugin
+      ansible.builtin.command: docker compose version
+      changed_when: false
+
+    - name: Ensure deploy dir
+      ansible.builtin.file:
+        path: "{{ pii_svc_dir }}"
+        state: directory
+        mode: "0750"
+
+    - name: Sync compose file + Dockerfile + workspace sources
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/{{ item.src }}"
+        dest: "{{ pii_svc_dir }}/{{ item.dest }}"
+        mode: "0640"
+      loop:
+        - { src: "docker-compose.yml", dest: "docker-compose.yml" }
+        - { src: "Dockerfile", dest: "Dockerfile" }
+        - { src: "Cargo.toml", dest: "Cargo.toml" }
+        - { src: "crates", dest: "crates" }
+      notify: bounce pii-svc
+
+    - name: Render .env (image tag + model + token)
+      ansible.builtin.template:
+        src: env.j2
+        dest: "{{ pii_svc_dir }}/.env"
+        mode: "0600"
+      notify: bounce pii-svc
+
+    - name: docker compose up -d (builds the image from source on first run)
+      community.docker.docker_compose_v2:
+        project_src: "{{ pii_svc_dir }}"
+        files: [docker-compose.yml]
+        state: present
+        build: policy
+        pull: missing
+
+    - name: Wait for pii-svc (/healthz)
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ pii_svc_port }}/healthz"
+        status_code: [200]
+      register: hz
+      retries: 30
+      delay: 5
+      until: hz.status == 200
+
+  handlers:
+    - name: bounce pii-svc
+      community.docker.docker_compose_v2:
+        project_src: "{{ pii_svc_dir }}"
+        files: [docker-compose.yml]
+        state: restarted

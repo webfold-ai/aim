@@ -1,0 +1,19 @@
+#cloud-config
+# Rendered by OpenTofu (templatefile) — installs Docker so deploy/ansible can run.
+hostname: ${hostname}
+preserve_hostname: false
+
+package_update: true
+package_upgrade: true
+packages:
+  - qemu-guest-agent
+  - ca-certificates
+  - curl
+
+runcmd:
+  - [ systemctl, enable, --now, qemu-guest-agent ]
+  # Docker CE + the `docker compose` plugin (official convenience script).
+  # Requires outbound internet from the VM.
+  - [ sh, -c, "command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh" ]
+  - [ systemctl, enable, --now, docker ]
+  - [ mkdir, -p, /opt/pii-svc ]

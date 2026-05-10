@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars (gitignored) and fill in. Secrets are better passed
+# via TF_VAR_* env vars or -var-file with a vaulted file.
+
+proxmox_endpoint     = "https://pve.example.net:8006/"
+proxmox_api_token    = "tofu@pve!pii-svc=00000000-0000-0000-0000-000000000000"
+proxmox_insecure     = false
+proxmox_ssh_username = "root"
+proxmox_node         = "pve1"
+
+template_id           = 9000        # VMID of your Debian/Ubuntu cloud-init template
+datastore_id          = "local-lvm" # VM disk + cloud-init drive
+snippets_datastore_id = "local"      # a storage with the "Snippets" content type enabled
+bridge                = "vmbr0"
+# vlan_id             = 20
+
+vm_name = "pii-svc"
+# vm_id          = 0                 # 0 -> Proxmox assigns
+vm_cores     = 4
+vm_memory_mb = 8192
+vm_disk_gb   = 40
+
+ci_user      = "debian"
+ipv4_address = "dhcp" # or "10.0.20.30/24"
+# ipv4_gateway = "10.0.20.1"
+ssh_public_keys = ["ssh-ed25519 AAAA...your-key... you@host"]
+
+# ── optional: also create an R2 bucket (not needed — pii-svc is stateless) ──
+create_r2_bucket = false
+# cloudflare_api_token  = "..."
+# cloudflare_account_id = "..."
+# r2_bucket_name        = "pii-svc"
+# r2_location           = "APAC"

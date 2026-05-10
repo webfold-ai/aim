@@ -1,0 +1,32 @@
+[package]
+name = "pii-svc"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Sovereign Rust PII detection/redaction HTTP service — a drop-in self-hosted backend for pademelon's {text} -> {redacted_text, findings} contract."
+publish = false
+
+[features]
+# Forwarded to pii-core. Default keeps the GLiNER-PII NER pass; --no-default-features
+# builds a regex/checksum-only binary.
+default = ["ner"]
+ner = ["pii-core/ner"]
+
+[[bin]]
+name = "pii-svc"
+path = "src/main.rs"
+
+[dependencies]
+pii-core = { workspace = true, default-features = false }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,24 @@
+# Copy to group_vars/all.yml — and `ansible-vault encrypt` it (PII_SVC_TOKEN / HF_TOKEN are secrets).
+
+pii_svc_dir: /opt/pii-svc
+
+# Host port pii-svc binds on (compose maps 127.0.0.1:<port>:7780 — front it with a reverse
+# proxy + TLS before exposing). Default 7780.
+pii_svc_port: 7780
+
+# Container image tag for the locally-built image (docker-compose.yml: build: . image: pii-svc:${...}).
+pii_svc_image_tag: "local"
+
+# ── detection config ────────────────────────────────────────────────────────
+# GLiNER-PII model on the Hugging Face Hub (Apache-2.0). Default: knowledgator/gliner-pii-base-v1.0.
+# Alternative: urchade/gliner_multi_pii-v1.
+pii_model_id: "knowledgator/gliner-pii-base-v1.0"
+# Run the contextual NER pass? false -> regex+checksum only (no model download, much lighter VM).
+pii_ner: true
+
+# ── secrets (vault these) ───────────────────────────────────────────────────
+# Bearer token required on POST /redact. Empty/unset -> the endpoint is open (only do that
+# behind a trusted network). `openssl rand -hex 32`.
+pii_svc_token: ""                # ← vault
+# Hugging Face token — only needed if the model repo is gated or you hit anonymous rate limits.
+hf_token: ""                     # ← vault

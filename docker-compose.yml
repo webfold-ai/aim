@@ -1,0 +1,51 @@
+# pii-svc — the sovereign-Rust PII detection/redaction service. Drop-in backend for pademelon
+# (same {text} -> {redacted_text, findings} contract as the pademelon-pii-worker on Cloudflare).
+#
+#   cp .env.example .env          # set PII_SVC_TOKEN, optionally PII_MODEL_ID / HF_TOKEN
+#   docker compose up -d --build  # builds from ./Dockerfile (rust:1.82 -> debian-slim)
+#
+# Probe / use:
+#   curl http://127.0.0.1:7780/healthz                                         # -> ok
+#   curl -s http://127.0.0.1:7780/redact -H 'content-type: application/json' \
+#        -d '{"text":"email jane.doe@example.com TFN 123456782"}' | jq
+#   # with auth: add  -H "authorization: Bearer $PII_SVC_TOKEN"
+#
+# Or skip Docker entirely:  cargo run -p pii-svc        (reads the same PII_* env vars)
+#
+# The GLiNER-PII model is downloaded from the Hugging Face Hub on first run into the
+# pii-model-cache volume (HF_HOME). Set PII_NER=false for a regex/checksum-only run (no download).
+
+name: pii-svc
+
+services:
+  pii-svc:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pii-svc:${PII_SVC_IMAGE_TAG:-local}
+    container_name: pii-svc
+    restart: unless-stopped
+    environment:
+      PII_SVC_PORT: "7780"
+      # contextual NER pass (GLiNER-PII via gline-rs/ONNX); false -> regex+checksum only
+      PII_NER: ${PII_NER:-true}
+      PII_MODEL_ID: ${PII_MODEL_ID:-knowledgator/gliner-pii-base-v1.0}
+      # bearer token for POST /redact; empty -> open (only behind a trusted network)
+      PII_SVC_TOKEN: ${PII_SVC_TOKEN:-}
+      # only needed for gated model repos / to dodge anonymous HF rate limits
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HOME: /var/cache/pii-model
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - pii-model-cache:/var/cache/pii-model
+    ports:
+      - "127.0.0.1:7780:7780" # bound to loopback — front with a reverse proxy + TLS before exposing
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:7780/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s # first boot may download the model
+
+volumes:
+  pii-model-cache:
