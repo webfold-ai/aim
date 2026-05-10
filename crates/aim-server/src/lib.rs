@@ -43,8 +43,69 @@ use axum::{
     Form, Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Default `POST /oauth/token` rate ceiling per source IP per minute.
+pub const DEFAULT_OAUTH_RATE_PER_MIN: u32 = 60;
+
+/// Fixed-window, per-source-IP rate limiter for `POST /oauth/token`.
+///
+/// One bucket per IP key (the first `X-Forwarded-For` hop, or
+/// `X-Real-IP`, or `"unknown"` when neither is set — AIM is
+/// Cloudflare/mesh-fronted, so the proxy always sets `X-Forwarded-For`
+/// in production; an absent header means the request did not come
+/// through the proxy and shares one bucket).
+///
+/// v0.1.0 keeps it deliberately simple: a `Mutex<HashMap>` with a
+/// 60-second fixed window and no background eviction (the map grows
+/// with distinct IPs, which is bounded in practice; a periodic prune
+/// can be added later).
+pub struct OAuthRateLimiter {
+    per_minute: u32,
+    buckets: Mutex<HashMap<String, (u32, Instant)>>,
+}
+
+const WINDOW: Duration = Duration::from_secs(60);
+
+/// Outcome of a rate-limit check.
+pub enum RateCheck {
+    Allowed,
+    Limited { retry_after_secs: u64 },
+}
+
+impl OAuthRateLimiter {
+    #[must_use]
+    pub fn new(per_minute: u32) -> Self {
+        Self {
+            per_minute,
+            buckets: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Record a request from `ip_key` and decide whether it's allowed.
+    #[must_use]
+    pub fn check(&self, ip_key: &str) -> RateCheck {
+        let now = Instant::now();
+        let mut guard = self.buckets.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = guard.entry(ip_key.to_string()).or_insert((0, now));
+        let (count, window_start) = entry;
+        if now.duration_since(*window_start) >= WINDOW {
+            // New window.
+            *count = 1;
+            *window_start = now;
+            return RateCheck::Allowed;
+        }
+        if *count >= self.per_minute {
+            let elapsed = now.duration_since(*window_start);
+            let retry_after_secs = WINDOW.saturating_sub(elapsed).as_secs().max(1);
+            return RateCheck::Limited { retry_after_secs };
+        }
+        *count += 1;
+        RateCheck::Allowed
+    }
+}
 
 /// Shared server state.
 #[derive(Clone)]
@@ -56,6 +117,7 @@ pub struct AppState {
     /// AIM's own issuer URL — used to build the absolute URLs in the
     /// OIDC discovery document (`jwks_uri`, `token_endpoint`).
     pub issuer_url: String,
+    pub rate_limiter: Arc<OAuthRateLimiter>,
 }
 
 /// Build the axum router for the given state.
@@ -318,11 +380,48 @@ fn split_csv(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// Derive a rate-limit bucket key from proxy headers. AIM is
+/// Cloudflare/mesh-fronted, so `X-Forwarded-For` (first hop) is the
+/// real client IP in production; `X-Real-IP` is the fallback;
+/// `"unknown"` (one shared bucket) when neither is present — which
+/// only happens for requests that didn't traverse the proxy.
+fn client_ip_key(headers: &HeaderMap) -> String {
+    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+        if let Some(first) = xff.split(',').next() {
+            let ip = first.trim();
+            if !ip.is_empty() {
+                return ip.to_string();
+            }
+        }
+    }
+    if let Some(rip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+        let ip = rip.trim();
+        if !ip.is_empty() {
+            return ip.to_string();
+        }
+    }
+    "unknown".to_string()
+}
+
 async fn oauth_token(
     State(state): State<AppState>,
     headers: HeaderMap,
     Form(form): Form<OAuthTokenForm>,
 ) -> Response {
+    // Rate limit per source IP before doing any crypto / DB work.
+    let ip_key = client_ip_key(&headers);
+    if let RateCheck::Limited { retry_after_secs } = state.rate_limiter.check(&ip_key) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [("retry-after", retry_after_secs.to_string())],
+            Json(ErrorBody {
+                error: "slow_down",
+                error_description: "rate limit exceeded; retry after the window resets",
+            }),
+        )
+            .into_response();
+    }
+
     let idempotency_key = headers
         .get("idempotency-key")
         .and_then(|v| v.to_str().ok());
@@ -420,7 +519,10 @@ mod tests {
     /// Returns (state, AIM public-key PEM, AIM signer). The signer is
     /// handed back so tests can mint subject/actor tokens with the
     /// same key the broker's verifier trusts.
-    fn test_state() -> (AppState, String, Arc<JwtSigner>) {
+    /// Build a test `AppState` with a configurable `/oauth/token` rate
+    /// ceiling. Most tests want it effectively unlimited; the
+    /// rate-limit test passes a small value.
+    fn build_test_state(oauth_rate_per_min: u32) -> (AppState, String, Arc<JwtSigner>) {
         let dir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
         let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
         let priv_pem = sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
@@ -452,10 +554,17 @@ mod tests {
                 key_store,
                 broker,
                 issuer_url: AIM_ISS.to_string(),
+                rate_limiter: Arc::new(OAuthRateLimiter::new(oauth_rate_per_min)),
             },
             pub_pem,
             signer,
         )
+    }
+
+    /// Returns (state, AIM public-key PEM, AIM signer) with an
+    /// effectively-unlimited `/oauth/token` rate ceiling.
+    fn test_state() -> (AppState, String, Arc<JwtSigner>) {
+        build_test_state(10_000)
     }
 
     /// Convenience: most tests don't need the signer.
@@ -956,5 +1065,68 @@ mod tests {
             .unwrap()
             .iter()
             .any(|k| k["kid"] == kid));
+    }
+
+    // ─────────────────── /oauth/token rate limiting ────────────────
+
+    async fn post_oauth(app: &Router, form: &str, idem: &str, xff: Option<&str>) -> Response {
+        let mut req = Request::post("/oauth/token")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("idempotency-key", idem);
+        if let Some(ip) = xff {
+            req = req.header("x-forwarded-for", ip);
+        }
+        app.clone().oneshot(req.body(Body::from(form.to_string())).unwrap()).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn oauth_token_rate_limit_429_after_ceiling() {
+        let (state, _, signer) = build_test_state(2); // 2 requests/min/IP
+        let app = build_router(state);
+        // No actor token: a customer subject re-scoping its own token
+        // to a generic audience. Avoids the actor-jti replay check so
+        // we can fire the same request repeatedly.
+        let subj = sign_token(&signer, LOGTO_ISS, "customer:alice", &[AIM_ISS], None).await;
+        let form = oauth_form(TOKEN_EXCHANGE_GRANT, &subj, None, GATEWAY_AUD, None);
+
+        let r1 = post_oauth(&app, &form, "rl-1", Some("203.0.113.7")).await;
+        assert_eq!(r1.status(), StatusCode::OK);
+        let r2 = post_oauth(&app, &form, "rl-2", Some("203.0.113.7")).await;
+        assert_eq!(r2.status(), StatusCode::OK);
+        // 3rd from the same IP: 429.
+        let r3 = post_oauth(&app, &form, "rl-3", Some("203.0.113.7")).await;
+        assert_eq!(r3.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(r3.headers().get("retry-after").is_some());
+        let json = body_json(r3).await;
+        assert_eq!(json["error"], "slow_down");
+    }
+
+    #[tokio::test]
+    async fn oauth_token_rate_limit_buckets_are_per_ip() {
+        let (state, _, signer) = build_test_state(1); // 1 request/min/IP
+        let app = build_router(state);
+        let subj = sign_token(&signer, LOGTO_ISS, "customer:alice", &[AIM_ISS], None).await;
+        let form = oauth_form(TOKEN_EXCHANGE_GRANT, &subj, None, GATEWAY_AUD, None);
+
+        // IP A: first request ok, second 429.
+        assert_eq!(post_oauth(&app, &form, "a1", Some("198.51.100.1")).await.status(), StatusCode::OK);
+        assert_eq!(post_oauth(&app, &form, "a2", Some("198.51.100.1")).await.status(), StatusCode::TOO_MANY_REQUESTS);
+        // IP B: still has its own fresh bucket.
+        assert_eq!(post_oauth(&app, &form, "b1", Some("198.51.100.2")).await.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn rate_limiter_resets_after_window_for_new_window() {
+        // White-box: a fresh limiter allows up to `per_minute` then
+        // limits. (We can't fast-forward the 60s window in a unit test
+        // without injecting a clock, so this just checks the ceiling
+        // behaviour within one window.)
+        let rl = OAuthRateLimiter::new(3);
+        assert!(matches!(rl.check("ip"), RateCheck::Allowed));
+        assert!(matches!(rl.check("ip"), RateCheck::Allowed));
+        assert!(matches!(rl.check("ip"), RateCheck::Allowed));
+        assert!(matches!(rl.check("ip"), RateCheck::Limited { .. }));
+        // A different key is independent.
+        assert!(matches!(rl.check("other-ip"), RateCheck::Allowed));
     }
 }

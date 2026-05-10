@@ -37,7 +37,7 @@ use aim_broker::{
 };
 use aim_core::{FileKeyStore, InMemoryIdempotency, JwtSigner, KeyStore, Realm};
 use aim_issuer::{AgentIssuer, Attestor, DefaultIssuer, StubAttestor};
-use aim_server::{build_router, AppState};
+use aim_server::{build_router, AppState, OAuthRateLimiter, DEFAULT_OAUTH_RATE_PER_MIN};
 use anyhow::{anyhow, Context, Result};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -165,6 +165,12 @@ async fn main() -> Result<()> {
     }
     warn!("may_act check = AllowAllMayActChecker (Phase 3 stub); idempotency = in-memory (Phase 5b adds Postgres)");
 
+    // ── Rate limiter ────────────────────────────────────────────────
+    let oauth_rate_per_min: u32 = std::env::var("AIM_OAUTH_RATE_PER_MIN")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(DEFAULT_OAUTH_RATE_PER_MIN);
+
     // ── Serve ───────────────────────────────────────────────────────
     let state = AppState {
         issuer,
@@ -172,6 +178,7 @@ async fn main() -> Result<()> {
         key_store,
         broker,
         issuer_url: issuer_url.clone(),
+        rate_limiter: Arc::new(OAuthRateLimiter::new(oauth_rate_per_min)),
     };
     let app = build_router(state);
 
@@ -180,6 +187,7 @@ async fn main() -> Result<()> {
         %issuer_url,
         trusted_issuers = extra_issuer_count + 1,
         audience_realms = audience_realm_count,
+        oauth_rate_per_min,
         "aim-server starting"
     );
     let listener = tokio::net::TcpListener::bind(addr).await?;
