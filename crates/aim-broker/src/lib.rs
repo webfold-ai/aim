@@ -7,6 +7,9 @@
 #![cfg_attr(not(test), deny(unsafe_code))]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod verify;
+pub use verify::{InMemoryVerifier, IssuerConfig, ResolvedToken, TokenVerifier};
+
 use aim_core::CoreError;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
