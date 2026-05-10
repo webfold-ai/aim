@@ -29,7 +29,7 @@ pub use claims::{
 };
 pub use errors::CoreError;
 pub use idempotency::{CachedResponse, IdempotencyStore, InMemoryIdempotency};
-pub use keystore::{KeyStore, Kid};
+pub use keystore::{FileKeyStore, Jwk, Jwks, KeyStore, Kid};
 pub use signer::JwtSigner;
 
 /// AIM-core crate version, set by Cargo.
