@@ -1,0 +1,43 @@
+[package]
+name = "aim-broker"
+description = "AIM RFC 8693 token-exchange broker. Implements iter-17: audience binding, idempotency, may_act, depth cap, default-deny cross-realm."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Postgres-backed IdempotencyStore (otherwise in-memory only)
+postgres = ["dep:sqlx"]
+# SpiceDB-backed may_act enforcement (otherwise stub)
+spicedb = ["dep:tonic", "dep:prost"]
+
+[dependencies]
+aim-core = { workspace = true }
+aim-issuer = { workspace = true }
+
+async-trait = { workspace = true }
+chrono = { workspace = true }
+jsonwebtoken = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_urlencoded = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+# Optional, gated
+sqlx = { workspace = true, optional = true }
+tonic = { workspace = true, optional = true }
+prost = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+tokio-test = { workspace = true }
+wiremock = { workspace = true }

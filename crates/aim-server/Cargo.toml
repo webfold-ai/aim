@@ -1,0 +1,47 @@
+[package]
+name = "aim-server"
+description = "AIM HTTP server binary. axum surface for /oauth/token, /verify, /healthz, OIDC discovery, JWKS."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "aim-server"
+path = "src/main.rs"
+
+[features]
+default = []
+# Postgres-backed idempotency + audit log
+postgres = ["aim-broker/postgres", "dep:sqlx"]
+# SpiceDB may_act enforcement
+spicedb = ["aim-broker/spicedb"]
+
+[dependencies]
+aim-core = { workspace = true }
+aim-issuer = { workspace = true }
+aim-broker = { workspace = true }
+
+axum = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# Optional
+sqlx = { workspace = true, optional = true }
+
+[dev-dependencies]
+reqwest = { workspace = true }
+tokio-test = { workspace = true }
