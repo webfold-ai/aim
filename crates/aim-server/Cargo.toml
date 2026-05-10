@@ -1,6 +1,6 @@
 [package]
 name = "aim-server"
-description = "AIM HTTP server. axum surface for /agents/{id}/tokens, /verify, /healthz, /.well-known/jwks.json."
+description = "AIM HTTP server. axum surface: /agents/{id}/tokens, /oauth/token, /healthz, /readyz, /.well-known/openid-configuration + jwks.json."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -21,9 +21,11 @@ path = "src/main.rs"
 
 [features]
 default = []
-# Postgres-backed idempotency + audit log
-postgres = ["aim-broker/postgres", "dep:sqlx"]
-# SpiceDB may_act enforcement
+# Postgres-backed idempotency cache (forwards to aim-broker; aim-server
+# itself never touches sqlx directly — PostgresIdempotency::connect()
+# owns the pool).
+postgres = ["aim-broker/postgres"]
+# SpiceDB-backed may_act enforcement (Phase 4).
 spicedb = ["aim-broker/spicedb"]
 
 [dependencies]
@@ -42,9 +44,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-
-# Optional
-sqlx = { workspace = true, optional = true }
 
 [dev-dependencies]
 http-body-util = "0.1"

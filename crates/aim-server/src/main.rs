@@ -25,17 +25,24 @@
 //!   e.g. `https://admin.example=Operator`. Audiences not listed are
 //!   generic resources (no cross-realm restriction).
 //!
+//! - `AIM_DATABASE_URL` — when set *and* the binary was built with the
+//!   `postgres` feature, the idempotency cache is backed by Postgres
+//!   (shared across replicas); a background task sweeps expired rows
+//!   every 10 minutes. Otherwise the in-memory store is used
+//!   (single-instance only).
+//! - `AIM_OAUTH_RATE_PER_MIN` (default 60) — per-source-IP rate
+//!   ceiling on `POST /oauth/token`.
+//!
 //! The SpiceDB-backed `may_act` checker is Phase 4 (gated on
 //! `sanguinehost/authzed-rs`); until then `AllowAllMayActChecker` is
-//! used. The Postgres-backed idempotency store + audit sink is Phase
-//! 5b; until then the in-memory store is used.
+//! used.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
 
 use aim_broker::{
     AllowAllMayActChecker, Broker, BrokerConfig, InMemoryVerifier, IssuerConfig, TokenVerifier,
 };
-use aim_core::{FileKeyStore, InMemoryIdempotency, JwtSigner, KeyStore, Realm};
+use aim_core::{FileKeyStore, IdempotencyStore, InMemoryIdempotency, JwtSigner, KeyStore, Realm};
 use aim_issuer::{AgentIssuer, Attestor, DefaultIssuer, StubAttestor};
 use aim_server::{build_router, AppState, OAuthRateLimiter, DEFAULT_OAUTH_RATE_PER_MIN};
 use anyhow::{anyhow, Context, Result};
@@ -43,6 +50,43 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
+
+/// Build the idempotency store. With the `postgres` feature *and*
+/// `AIM_DATABASE_URL` set, returns a `PostgresIdempotency` (shared
+/// across replicas) and spawns a 10-minute `sweep_expired` task;
+/// otherwise an in-memory store.
+async fn build_idempotency_store() -> Result<Arc<dyn IdempotencyStore>> {
+    #[cfg(feature = "postgres")]
+    {
+        if let Ok(db_url) = std::env::var("AIM_DATABASE_URL") {
+            let pg = Arc::new(
+                aim_broker::PostgresIdempotency::connect(&db_url)
+                    .await
+                    .map_err(|e| anyhow!("connecting Postgres idempotency store: {e}"))?,
+            );
+            info!("idempotency backend = Postgres (shared)");
+            let sweeper = pg.clone();
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(600));
+                loop {
+                    tick.tick().await;
+                    match sweeper.sweep_expired().await {
+                        Ok(n) if n > 0 => tracing::debug!(removed = n, "idempotency sweep"),
+                        Ok(_) => {}
+                        Err(e) => tracing::warn!(error = %e, "idempotency sweep failed"),
+                    }
+                }
+            });
+            return Ok(pg as Arc<dyn IdempotencyStore>);
+        }
+        warn!("AIM_DATABASE_URL unset — idempotency backend = in-memory (single-instance only)");
+    }
+    #[cfg(not(feature = "postgres"))]
+    {
+        warn!("built without the `postgres` feature — idempotency backend = in-memory");
+    }
+    Ok(Arc::new(InMemoryIdempotency::new()))
+}
 
 fn parse_realm(s: &str) -> Result<Realm, String> {
     match s.trim() {
@@ -141,10 +185,12 @@ async fn main() -> Result<()> {
         }
     }
 
+    let idempotency = build_idempotency_store().await?;
+
     let broker = Arc::new(Broker::new(
         signer,
         verifier,
-        Arc::new(InMemoryIdempotency::new()),
+        idempotency,
         Arc::new(AllowAllMayActChecker),
         broker_config,
     ));
@@ -163,7 +209,7 @@ async fn main() -> Result<()> {
              operator/customer surfaces."
         );
     }
-    warn!("may_act check = AllowAllMayActChecker (Phase 3 stub); idempotency = in-memory (Phase 5b adds Postgres)");
+    warn!("may_act check = AllowAllMayActChecker (Phase 4 stub — SpiceDB enforcement pending sanguinehost/authzed-rs)");
 
     // ── Rate limiter ────────────────────────────────────────────────
     let oauth_rate_per_min: u32 = std::env::var("AIM_OAUTH_RATE_PER_MIN")
