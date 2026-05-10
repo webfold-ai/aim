@@ -48,6 +48,7 @@ sqlx = { workspace = true, optional = true }
 
 [dev-dependencies]
 http-body-util = "0.1"
+serde_urlencoded = { workspace = true }
 jsonwebtoken = { workspace = true }
 p256 = { workspace = true }
 reqwest = { workspace = true }

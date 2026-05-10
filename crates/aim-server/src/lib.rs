@@ -26,6 +26,7 @@
 #![cfg_attr(not(test), deny(unsafe_code))]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+use aim_broker::{Broker, BrokerError, ExchangeRequest};
 use aim_core::KeyStore;
 use aim_issuer::{
     AgentIssueRequest, AgentIssuer, AttestError, Attestor, CallerPrincipal, IssueError,
@@ -36,7 +37,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
-    Json, Router,
+    Form, Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -48,6 +49,7 @@ pub struct AppState {
     pub issuer: Arc<dyn AgentIssuer>,
     pub attestor: Arc<dyn Attestor>,
     pub key_store: Arc<dyn KeyStore>,
+    pub broker: Arc<Broker>,
 }
 
 /// Build the axum router for the given state.
@@ -57,6 +59,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .route("/.well-known/jwks.json", get(jwks))
         .route("/agents/{id}/tokens", post(issue_agent_token))
+        .route("/oauth/token", post(oauth_token))
         .with_state(state)
 }
 
@@ -188,6 +191,84 @@ async fn issue_agent_token(
     }
 }
 
+// ───────────────────────── /oauth/token ────────────────────────────
+
+/// RFC 8693 token-exchange request, as it arrives in an
+/// `application/x-www-form-urlencoded` body.
+///
+/// **Phase 3 shortcut**: `audience` and `resource` arrive as single
+/// comma-separated fields, not RFC-8693-style repeated parameters.
+/// Audience/resource values are URLs (commas would be percent-encoded
+/// as `%2C` if present in a value), so splitting on `,` is safe.
+/// Phase 5's deploy-recipe work can add proper repeated-parameter
+/// parsing if a real client needs it.
+#[derive(Debug, Deserialize)]
+struct OAuthTokenForm {
+    grant_type: String,
+    subject_token: String,
+    subject_token_type: String,
+    #[serde(default)]
+    actor_token: Option<String>,
+    #[serde(default)]
+    actor_token_type: Option<String>,
+    /// Comma-separated audience identifier(s). Required, non-empty.
+    audience: String,
+    #[serde(default)]
+    resource: Option<String>,
+    #[serde(default)]
+    scope: Option<String>,
+    #[serde(default)]
+    requested_token_type: Option<String>,
+}
+
+fn split_csv(s: &str) -> Vec<String> {
+    s.split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+async fn oauth_token(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<OAuthTokenForm>,
+) -> Response {
+    let idempotency_key = headers
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok());
+
+    let req = ExchangeRequest {
+        grant_type: form.grant_type,
+        subject_token: form.subject_token,
+        subject_token_type: form.subject_token_type,
+        actor_token: form.actor_token,
+        actor_token_type: form.actor_token_type,
+        audience: split_csv(&form.audience),
+        resource: form.resource,
+        scope: form.scope,
+        requested_token_type: form.requested_token_type,
+    };
+
+    match state.broker.exchange(&req, idempotency_key).await {
+        Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
+        Err(e) => {
+            let status =
+                StatusCode::from_u16(e.http_status()).unwrap_or(StatusCode::BAD_REQUEST);
+            error_response(status, e.oauth_error_code(), &broker_error_desc(&e))
+        }
+    }
+}
+
+/// A description string for a `BrokerError` suitable for the
+/// `error_description` field — the `Display` impl, but with the
+/// `error`-code prefix (`invalid_target: …`) stripped so we don't
+/// duplicate it.
+fn broker_error_desc(e: &BrokerError) -> String {
+    let s = e.to_string();
+    s.split_once(": ").map_or(s.clone(), |(_, rest)| rest.to_string())
+}
+
 fn caller_from_headers(headers: &HeaderMap) -> Result<CallerPrincipal, &'static str> {
     let realm_str = headers
         .get("x-caller-realm")
@@ -228,7 +309,11 @@ fn error_response(code: StatusCode, kind: &str, desc: &str) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aim_core::{Claims, FileKeyStore, JwtSigner};
+    use aim_broker::{
+        AllowAllMayActChecker, BrokerConfig, InMemoryVerifier, IssuerConfig, JWT_TOKEN_TYPE,
+        TOKEN_EXCHANGE_GRANT,
+    };
+    use aim_core::{Claims, FileKeyStore, InMemoryIdempotency, JwtSigner, Realm};
     use aim_issuer::{DefaultIssuer, StubAttestor};
     use axum::body::Body;
     use axum::http::Request;
@@ -236,9 +321,17 @@ mod tests {
     use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
     use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
     use p256::SecretKey;
+    use std::time::Duration;
     use tower::ServiceExt as _;
 
-    fn test_state() -> (AppState, String) {
+    const AIM_ISS: &str = "https://aim.example";
+    const LOGTO_ISS: &str = "https://logto.example";
+    const GATEWAY_AUD: &str = "https://gateway.example";
+
+    /// Returns (state, AIM public-key PEM, AIM signer). The signer is
+    /// handed back so tests can mint subject/actor tokens with the
+    /// same key the broker's verifier trusts.
+    fn test_state() -> (AppState, String, Arc<JwtSigner>) {
         let dir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
         let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
         let priv_pem = sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
@@ -246,17 +339,59 @@ mod tests {
         std::fs::write(dir.path().join("k.active.pem"), priv_pem).unwrap();
         let key_store: Arc<dyn KeyStore> = Arc::new(FileKeyStore::load(dir.path()).unwrap());
         let signer = Arc::new(JwtSigner::new(key_store.clone()));
-        let issuer: Arc<dyn AgentIssuer> =
-            Arc::new(DefaultIssuer::new(signer, "https://aim.example"));
+        let issuer: Arc<dyn AgentIssuer> = Arc::new(DefaultIssuer::new(signer.clone(), AIM_ISS));
         let attestor: Arc<dyn Attestor> = Arc::new(StubAttestor);
+
+        // Broker: verifier trusts AIM (agents) + Logto (customers),
+        // both signed with the same test key.
+        let verifier = Arc::new(InMemoryVerifier::new(vec![
+            IssuerConfig::from_ec_pem(AIM_ISS, Realm::Agent, pub_pem.as_bytes()).unwrap(),
+            IssuerConfig::from_ec_pem(LOGTO_ISS, Realm::Customer, pub_pem.as_bytes()).unwrap(),
+        ]));
+        let broker = Arc::new(Broker::new(
+            signer.clone(),
+            verifier,
+            Arc::new(InMemoryIdempotency::new()),
+            Arc::new(AllowAllMayActChecker),
+            BrokerConfig::new(AIM_ISS),
+        ));
+
         (
             AppState {
                 issuer,
                 attestor,
                 key_store,
+                broker,
             },
             pub_pem,
+            signer,
         )
+    }
+
+    /// Convenience: most tests don't need the signer.
+    fn test_state_2() -> (AppState, String) {
+        let (s, p, _signer) = test_state();
+        (s, p)
+    }
+
+    async fn sign_token(
+        signer: &JwtSigner,
+        iss: &str,
+        sub: &str,
+        aud: &[&str],
+        scope: Option<&str>,
+    ) -> String {
+        let mut c = Claims::new(
+            iss.to_string(),
+            sub.to_string(),
+            aud.iter().map(|s| s.to_string()).collect(),
+            Duration::from_secs(120),
+        )
+        .unwrap();
+        if let Some(s) = scope {
+            c = c.with_scope(s);
+        }
+        signer.sign(&c).await.unwrap()
     }
 
     async fn body_json(resp: Response) -> serde_json::Value {
@@ -266,7 +401,7 @@ mod tests {
 
     #[tokio::test]
     async fn healthz_ok() {
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
         let resp = app
             .oneshot(Request::get("/healthz").body(Body::empty()).unwrap())
@@ -277,7 +412,7 @@ mod tests {
 
     #[tokio::test]
     async fn jwks_serves_keyset() {
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
         let resp = app
             .oneshot(
@@ -297,7 +432,7 @@ mod tests {
 
     #[tokio::test]
     async fn issue_returns_jwt_for_operator() {
-        let (state, pub_pem) = test_state();
+        let (state, pub_pem) = test_state_2();
         let app = build_router(state);
         let body = serde_json::json!({
             "aud": ["https://gateway.example"],
@@ -337,7 +472,7 @@ mod tests {
 
     #[tokio::test]
     async fn issue_forbidden_for_customer() {
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
         let body = serde_json::json!({ "aud": ["https://gateway.example"] });
         let resp = app
@@ -358,7 +493,7 @@ mod tests {
 
     #[tokio::test]
     async fn issue_bad_request_missing_caller_headers() {
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
         let body = serde_json::json!({ "aud": ["https://gateway.example"] });
         let resp = app
@@ -377,7 +512,7 @@ mod tests {
 
     #[tokio::test]
     async fn issue_bad_request_non_spiffe_id() {
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
         let body = serde_json::json!({ "aud": ["https://gateway.example"] });
         let resp = app
@@ -398,7 +533,7 @@ mod tests {
 
     #[tokio::test]
     async fn issue_unprocessable_empty_aud() {
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
         let body = serde_json::json!({ "aud": [] });
         let resp = app
@@ -418,7 +553,7 @@ mod tests {
 
     #[tokio::test]
     async fn issue_invalid_realm_header() {
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
         let body = serde_json::json!({ "aud": ["https://gateway.example"] });
         let resp = app
@@ -439,7 +574,7 @@ mod tests {
     async fn issued_token_verifies_against_served_jwks() {
         // End-to-end: mint a token, fetch /jwks.json, find the key by
         // kid, reconstruct a DecodingKey from the JWK, verify.
-        let (state, _) = test_state();
+        let (state, _) = test_state_2();
         let app = build_router(state);
 
         // Mint.
@@ -486,5 +621,166 @@ mod tests {
         v.set_issuer(&["https://aim.example"]);
         let decoded = decode::<Claims>(&jwt, &dk, &v).unwrap();
         assert_eq!(decoded.claims.sub, "spiffe://x/agent/1");
+    }
+
+    // ───────────────────── /oauth/token route ──────────────────────
+    //
+    // The exchange *logic* is exhaustively covered in aim-broker's
+    // tests (V1–V5 + behaviour). These tests cover the HTTP plumbing:
+    // x-www-form-urlencoded parsing, the Idempotency-Key header, and
+    // BrokerError → RFC 6749 error-response mapping.
+
+    fn oauth_form(
+        grant_type: &str,
+        subject_token: &str,
+        actor_token: Option<&str>,
+        audience: &str,
+        scope: Option<&str>,
+    ) -> String {
+        let mut pairs = vec![
+            ("grant_type", grant_type.to_string()),
+            ("subject_token", subject_token.to_string()),
+            ("subject_token_type", JWT_TOKEN_TYPE.to_string()),
+            ("audience", audience.to_string()),
+        ];
+        if let Some(at) = actor_token {
+            pairs.push(("actor_token", at.to_string()));
+            pairs.push(("actor_token_type", JWT_TOKEN_TYPE.to_string()));
+        }
+        if let Some(s) = scope {
+            pairs.push(("scope", s.to_string()));
+        }
+        serde_urlencoded::to_string(pairs).unwrap()
+    }
+
+    #[tokio::test]
+    async fn oauth_token_happy_path_customer_to_agent() {
+        let (state, pub_pem, signer) = test_state();
+        let app = build_router(state);
+        let subj = sign_token(&signer, LOGTO_ISS, "customer:alice", &[AIM_ISS], Some("hosting.read hosting.write")).await;
+        let actor = sign_token(&signer, AIM_ISS, "spiffe://x/agent/bot", &[AIM_ISS], None).await;
+        let form = oauth_form(TOKEN_EXCHANGE_GRANT, &subj, Some(&actor), GATEWAY_AUD, Some("hosting.read"));
+        let resp = app
+            .oneshot(
+                Request::post("/oauth/token")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("idempotency-key", "idem-http-1")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["issued_token_type"], JWT_TOKEN_TYPE);
+        assert_eq!(json["token_type"], "Bearer");
+        assert_eq!(json["scope"], "hosting.read"); // attenuated
+        let jwt = json["access_token"].as_str().unwrap();
+        let hdr = decode_header(jwt).unwrap();
+        assert_eq!(hdr.alg, Algorithm::ES256);
+        let dk = DecodingKey::from_ec_pem(pub_pem.as_bytes()).unwrap();
+        let mut v = Validation::new(Algorithm::ES256);
+        v.set_audience(&[GATEWAY_AUD]);
+        v.set_issuer(&[AIM_ISS]);
+        let decoded = decode::<Claims>(jwt, &dk, &v).unwrap();
+        assert_eq!(decoded.claims.sub, "customer:alice"); // top-level subject preserved
+        assert_eq!(decoded.claims.act.unwrap().current_actor(), "spiffe://x/agent/bot");
+    }
+
+    #[tokio::test]
+    async fn oauth_token_missing_idempotency_key_400() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        let subj = sign_token(&signer, LOGTO_ISS, "customer:alice", &[AIM_ISS], None).await;
+        let actor = sign_token(&signer, AIM_ISS, "spiffe://x/agent/bot", &[AIM_ISS], None).await;
+        let form = oauth_form(TOKEN_EXCHANGE_GRANT, &subj, Some(&actor), GATEWAY_AUD, None);
+        let resp = app
+            .oneshot(
+                Request::post("/oauth/token")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    // no idempotency-key header
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let json = body_json(resp).await;
+        assert_eq!(json["error"], "invalid_request");
+    }
+
+    #[tokio::test]
+    async fn oauth_token_wrong_grant_type_400_invalid_request() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        let subj = sign_token(&signer, LOGTO_ISS, "customer:alice", &[AIM_ISS], None).await;
+        let form = oauth_form("authorization_code", &subj, None, GATEWAY_AUD, None);
+        let resp = app
+            .oneshot(
+                Request::post("/oauth/token")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("idempotency-key", "idem-http-2")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(body_json(resp).await["error"], "invalid_request");
+    }
+
+    #[tokio::test]
+    async fn oauth_token_bad_subject_token_400_invalid_grant() {
+        let (state, _, _signer) = test_state();
+        let app = build_router(state);
+        // A subject token from an issuer the verifier doesn't trust.
+        let form = oauth_form(TOKEN_EXCHANGE_GRANT, "not.a.real.jwt", None, GATEWAY_AUD, None);
+        let resp = app
+            .oneshot(
+                Request::post("/oauth/token")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("idempotency-key", "idem-http-3")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(body_json(resp).await["error"], "invalid_grant");
+    }
+
+    #[tokio::test]
+    async fn oauth_token_idempotent_replay_returns_cached() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        let subj = sign_token(&signer, LOGTO_ISS, "customer:alice", &[AIM_ISS], None).await;
+        let actor = sign_token(&signer, AIM_ISS, "spiffe://x/agent/bot", &[AIM_ISS], None).await;
+        let form = oauth_form(TOKEN_EXCHANGE_GRANT, &subj, Some(&actor), GATEWAY_AUD, None);
+
+        let first = app
+            .clone()
+            .oneshot(
+                Request::post("/oauth/token")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("idempotency-key", "idem-http-replay")
+                    .body(Body::from(form.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let first_json = body_json(first).await;
+
+        let second = app
+            .oneshot(
+                Request::post("/oauth/token")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("idempotency-key", "idem-http-replay")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let second_json = body_json(second).await;
+        assert_eq!(first_json, second_json);
     }
 }

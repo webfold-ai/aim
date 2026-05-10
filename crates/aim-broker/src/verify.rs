@@ -86,6 +86,30 @@ impl IssuerConfig {
         })
     }
 
+    /// Build from an [`aim_core::Jwk`] (EC P-256). The JWK's `kid` is
+    /// registered both as the kid-keyed entry and as the default key,
+    /// so tokens with or without a matching `kid` header verify.
+    ///
+    /// # Errors
+    /// `BrokerError::SubjectToken` if the JWK's `x`/`y` are not valid
+    /// P-256 coordinates.
+    pub fn from_jwk(
+        url: impl Into<String>,
+        realm: Realm,
+        jwk: &aim_core::Jwk,
+    ) -> Result<Self, BrokerError> {
+        let key = DecodingKey::from_ec_components(&jwk.x, &jwk.y)
+            .map_err(|e| BrokerError::SubjectToken(format!("bad JWK components: {e}")))?;
+        let mut keys = HashMap::new();
+        keys.insert(jwk.kid.clone(), key.clone());
+        Ok(Self {
+            url: url.into(),
+            realm,
+            keys,
+            default_key: key,
+        })
+    }
+
     /// Add a key under a specific `kid` (for rotation windows).
     #[must_use]
     pub fn with_kid_key(mut self, kid: impl Into<String>, key: DecodingKey) -> Self {
