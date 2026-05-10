@@ -101,8 +101,30 @@ Apache-2.0. Matches upstream.
 
 ```bash
 cargo build --workspace
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                       # 107 tests
+cargo clippy --workspace --all-targets -- -D warnings   # zero warnings
+
+# Postgres-backed idempotency (the in-memory store is the default):
+cargo check  -p aim-server  --features postgres
+cargo test   -p aim-broker  --features postgres -- --ignored   # needs DATABASE_URL
 ```
 
-(Once upstream is imported.)
+### Local stack (AIM + Postgres) via Docker
+
+```bash
+make dev          # generates dev-keys/dev.active.pem, then `docker compose up --build`
+# AIM is now on http://localhost:8443
+curl localhost:8443/healthz
+curl localhost:8443/.well-known/openid-configuration
+make down          # tear down + drop the pg volume
+```
+
+`make dev-keys` writes an ES256 (PKCS#8) signing key to
+`dev-keys/dev.active.pem`. That directory is git-ignored — never commit
+a private key. The compose file mounts it read-only at `/keys` and
+points `AIM_DATABASE_URL` at the bundled Postgres.
+
+`Cargo.lock` is committed (aim-server is an application; the Docker
+build uses `--locked`).
+
+See `make help` for the rest of the targets.

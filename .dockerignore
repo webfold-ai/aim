@@ -1,0 +1,20 @@
+# Build output
+/target/
+
+# VCS + the upstream subtree (Go; excluded from the Cargo workspace —
+# not needed to build aim-server).
+/.git/
+/upstream/
+
+# Docs, CI, dev-only stuff
+/docs/
+/.github/
+/dev-keys/
+*.md
+LICENSE
+NOTICE.md
+
+# IDE / OS
+/.idea/
+/.vscode/
+.DS_Store

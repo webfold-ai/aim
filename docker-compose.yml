@@ -1,0 +1,52 @@
+# Local dev stack: AIM server + Postgres (for the shared idempotency
+# cache). Bring it up with `make dev` (which also generates a dev
+# signing key) or:
+#
+#   make dev-keys          # one-time: write dev-keys/dev.active.pem
+#   docker compose up --build
+#
+# Tear down (incl. the pg volume): `make down` / `docker compose down -v`.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: aim
+      POSTGRES_PASSWORD: aim
+      POSTGRES_DB: aim
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aim -d aim"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    # Uncomment to poke the DB from the host:
+    # ports: ["5432:5432"]
+    volumes:
+      - aim_pgdata:/var/lib/postgresql/data
+
+  aim-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AIM_KEY_STORE_PATH: /keys
+      AIM_ISSUER_URL: http://localhost:8443
+      AIM_LISTEN: 0.0.0.0:8443
+      AIM_DATABASE_URL: postgres://aim:aim@postgres/aim
+      # Dev-only: no trusted external issuers, no audience-realm map —
+      # the server logs warnings about both. Fine for kicking the tyres
+      # (agent self-issuance + agent→agent exchange work; human→agent
+      # needs AIM_TRUSTED_ISSUERS pointed at a Logto/Kanidm pub key).
+      AIM_OAUTH_RATE_PER_MIN: "120"
+      RUST_LOG: "info,aim_server=debug,aim_broker=debug,aim_issuer=debug,aim_core=debug"
+    volumes:
+      # `make dev-keys` writes dev-keys/dev.active.pem before `up`.
+      - ./dev-keys:/keys:ro
+    ports:
+      - "8443:8443"
+
+volumes:
+  aim_pgdata:
