@@ -11,6 +11,13 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+# Exposes test-only methods (e.g. `InMemoryIdempotency::len`) for
+# downstream crates that want to write integration tests against the
+# in-memory store.
+test-helpers = []
+
 [dependencies]
 async-trait = { workspace = true }
 chrono = { workspace = true }
@@ -21,11 +28,15 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+# `sync` enables RwLock used by InMemoryIdempotency. We deliberately
+# scope this — `tokio` with `full` would pull a runtime into a
+# nominally I/O-free crate.
+tokio = { workspace = true, features = ["sync"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
 tokio-test = { workspace = true }

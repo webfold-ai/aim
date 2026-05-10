@@ -24,10 +24,12 @@ mod idempotency;
 mod keystore;
 mod signer;
 
-pub use claims::{ActChain, Claims, DelegationStep, Realm};
+pub use claims::{
+    ActChain, ActChainWalker, Claims, DelegationStep, MayAct, Realm, MAX_TOKEN_TTL_SECONDS,
+};
 pub use errors::CoreError;
-pub use idempotency::{IdempotencyStore, InMemoryIdempotency};
-pub use keystore::{Kid, KeyStore};
+pub use idempotency::{CachedResponse, IdempotencyStore, InMemoryIdempotency};
+pub use keystore::{KeyStore, Kid};
 pub use signer::JwtSigner;
 
 /// AIM-core crate version, set by Cargo.
