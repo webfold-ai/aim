@@ -14,6 +14,7 @@
 //! | GET  | `/.well-known/jwks.json` | none | public keyset (RFC 7517) |
 //! | POST | `/agents/{id}/tokens` | caller headers | mint agent token; mesh-only |
 //! | POST | `/oauth/token` | subject/actor tokens | RFC 8693 token-exchange grant |
+//! | POST | `/verify` | the token being checked | convenience: verify a token, return its `Principal` |
 //!
 //! ## Phase 2 caller authentication
 //!
@@ -30,7 +31,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
 use aim_broker::{Broker, BrokerError, ExchangeRequest};
-use aim_core::KeyStore;
+use aim_core::{DelegationStep, KeyStore, Realm};
 use aim_issuer::{
     AgentIssueRequest, AgentIssuer, AttestError, Attestor, CallerPrincipal, IssueError,
     MayActPrincipal,
@@ -129,6 +130,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/.well-known/jwks.json", get(jwks))
         .route("/agents/{id}/tokens", post(issue_agent_token))
         .route("/oauth/token", post(oauth_token))
+        .route("/verify", post(verify_token))
         .with_state(state)
 }
 
@@ -454,6 +456,95 @@ async fn oauth_token(
 fn broker_error_desc(e: &BrokerError) -> String {
     let s = e.to_string();
     s.split_once(": ").map_or(s.clone(), |(_, rest)| rest.to_string())
+}
+
+// ───────────────────────────── /verify ─────────────────────────────
+
+#[derive(Debug, Deserialize)]
+struct VerifyBody {
+    token: String,
+    expected_audience: String,
+}
+
+/// The resolved `Principal` shape from `wire-zeroid.md` §HTTP-routes.
+/// `realm` serializes as the `PascalCase` variant name; each
+/// `delegation_chain` entry is `{principal_id, realm, issued_at_unix}`
+/// oldest → newest (the first entry is the top-level subject).
+#[derive(Serialize)]
+struct PrincipalView {
+    id: String,
+    realm: Realm,
+    delegation_chain: Vec<DelegationStep>,
+    scopes: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct VerifyOk {
+    valid: bool, // always true on this path
+    principal: PrincipalView,
+}
+
+#[derive(Serialize)]
+struct VerifyFail<'a> {
+    valid: bool, // always false on this path
+    error: &'a str,
+    error_description: String,
+}
+
+/// `POST /verify` — a convenience endpoint for clients without a JWT
+/// verifier library. Verifies `token` against the trusted issuers and
+/// confirms `expected_audience` is in its `aud`. Following the OAuth
+/// token-introspection convention (RFC 7662), a *bad token* is still
+/// HTTP 200 with `{"valid": false, ...}` — the verify *request*
+/// succeeded; the *token* didn't. A malformed *request body* gets a
+/// 400 from axum's `Json` extractor.
+async fn verify_token(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<VerifyBody>,
+) -> Response {
+    // Rate-limit the same as /oauth/token (shared per-IP budget).
+    let ip_key = client_ip_key(&headers);
+    if let RateCheck::Limited { retry_after_secs } = state.rate_limiter.check(&ip_key) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [("retry-after", retry_after_secs.to_string())],
+            Json(ErrorBody {
+                error: "slow_down",
+                error_description: "rate limit exceeded; retry after the window resets",
+            }),
+        )
+            .into_response();
+    }
+
+    match state.broker.verify(&body.token, &body.expected_audience).await {
+        Ok(resolved) => {
+            // Compute scopes before moving fields out of `resolved`.
+            let scopes = resolved.scopes();
+            (
+                StatusCode::OK,
+                Json(VerifyOk {
+                    valid: true,
+                    principal: PrincipalView {
+                        id: resolved.id,
+                        realm: resolved.realm,
+                        delegation_chain: resolved.delegation_chain,
+                        scopes,
+                    },
+                }),
+            )
+                .into_response()
+        }
+        Err(e) => (
+            StatusCode::OK,
+            Json(VerifyFail {
+                valid: false,
+                error: e.wire_code(),
+                error_description: e.to_string(),
+            }),
+        )
+            .into_response(),
+    }
 }
 
 fn caller_from_headers(headers: &HeaderMap) -> Result<CallerPrincipal, &'static str> {
@@ -1127,5 +1218,151 @@ mod tests {
         assert!(matches!(rl.check("ip"), RateCheck::Limited { .. }));
         // A different key is independent.
         assert!(matches!(rl.check("other-ip"), RateCheck::Allowed));
+    }
+
+    // ───────────────────────── POST /verify ────────────────────────
+    //
+    // The verification *logic* (error codes, realm-from-issuer, etc.)
+    // is covered in aim-broker's verify.rs tests. These cover the HTTP
+    // shape: the {valid, principal{...}} success body, the
+    // introspection-style {valid:false, error, error_description}
+    // body for a bad token (still HTTP 200), and the route wiring.
+
+    async fn post_verify(app: &Router, token: &str, expected_audience: &str) -> Response {
+        let body = serde_json::json!({ "token": token, "expected_audience": expected_audience });
+        app.clone()
+            .oneshot(
+                Request::post("/verify")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn verify_valid_agent_token() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        let jwt = sign_token(&signer, AIM_ISS, "spiffe://x/agent/1", &[GATEWAY_AUD], Some("hosting.read hosting.write")).await;
+        let resp = post_verify(&app, &jwt, GATEWAY_AUD).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["valid"], true);
+        assert_eq!(json["principal"]["id"], "spiffe://x/agent/1");
+        assert_eq!(json["principal"]["realm"], "Agent");
+        assert_eq!(json["principal"]["scopes"], serde_json::json!(["hosting.read", "hosting.write"]));
+        // delegation_chain = [the subject], since this token has no act chain.
+        let dc = json["principal"]["delegation_chain"].as_array().unwrap();
+        assert_eq!(dc.len(), 1);
+        assert_eq!(dc[0]["principal_id"], "spiffe://x/agent/1");
+        assert_eq!(dc[0]["realm"], "Agent");
+    }
+
+    #[tokio::test]
+    async fn verify_valid_customer_token_realm_from_issuer() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        let jwt = sign_token(&signer, LOGTO_ISS, "customer:alice", &[GATEWAY_AUD], None).await;
+        let resp = post_verify(&app, &jwt, GATEWAY_AUD).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["valid"], true);
+        assert_eq!(json["principal"]["realm"], "Customer"); // from the issuer config, not the token
+        assert_eq!(json["principal"]["scopes"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn verify_audience_mismatch() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        let jwt = sign_token(&signer, AIM_ISS, "spiffe://x/agent/1", &[GATEWAY_AUD], None).await;
+        // Ask for a different audience than the token carries.
+        let resp = post_verify(&app, &jwt, "https://other.example").await;
+        assert_eq!(resp.status(), StatusCode::OK); // introspection convention
+        let json = body_json(resp).await;
+        assert_eq!(json["valid"], false);
+        assert_eq!(json["error"], "audience_mismatch");
+    }
+
+    #[tokio::test]
+    async fn verify_unknown_issuer() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        // Sign with the trusted key but claim an untrusted iss.
+        let jwt = sign_token(&signer, "https://evil.example", "spiffe://x/agent/1", &[GATEWAY_AUD], None).await;
+        let resp = post_verify(&app, &jwt, GATEWAY_AUD).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["valid"], false);
+        assert_eq!(json["error"], "issuer_mismatch");
+    }
+
+    #[tokio::test]
+    async fn verify_expired_token() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        let mut claims = Claims::new(
+            AIM_ISS.to_string(),
+            "spiffe://x/agent/1".to_string(),
+            vec![GATEWAY_AUD.to_string()],
+            Duration::from_secs(60),
+        )
+        .unwrap();
+        claims.iat -= 1000;
+        claims.exp -= 1000; // both in the past; exp > iat still holds so sign() accepts it
+        let jwt = signer.sign(&claims).await.unwrap();
+        let resp = post_verify(&app, &jwt, GATEWAY_AUD).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["valid"], false);
+        assert_eq!(json["error"], "expired");
+    }
+
+    #[tokio::test]
+    async fn verify_garbage_token() {
+        let (state, _) = test_state_2();
+        let app = build_router(state);
+        let resp = post_verify(&app, "not.a.real.jwt", GATEWAY_AUD).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["valid"], false);
+        assert_eq!(json["error"], "unsupported_format");
+    }
+
+    #[tokio::test]
+    async fn verify_composite_token_builds_delegation_chain() {
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+        // A composite-shaped token: subject = customer, act chain =
+        // [root agent, leaf agent]. (The test rig's verifier maps
+        // AIM_ISS → Realm::Agent, so the subject's resolved realm here
+        // is Agent — fine for exercising the chain shape; realm-per-
+        // issuer is covered by the customer-token test above.)
+        let mut claims = Claims::new(
+            AIM_ISS.to_string(),
+            "customer:alice".to_string(),
+            vec![GATEWAY_AUD.to_string()],
+            Duration::from_secs(60),
+        )
+        .unwrap()
+        .with_act(
+            aim_core::ActChain::leaf_with_iss("spiffe://x/agent/root", AIM_ISS)
+                .push_actor("spiffe://x/agent/leaf", Some(AIM_ISS.to_string())),
+        );
+        let _ = &mut claims;
+        let jwt = signer.sign(&claims).await.unwrap();
+        let resp = post_verify(&app, &jwt, GATEWAY_AUD).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["valid"], true);
+        let dc = json["principal"]["delegation_chain"].as_array().unwrap();
+        assert_eq!(dc.len(), 3);
+        assert_eq!(dc[0]["principal_id"], "customer:alice");
+        assert_eq!(dc[1]["principal_id"], "spiffe://x/agent/root");
+        assert_eq!(dc[1]["realm"], "Agent");
+        assert_eq!(dc[2]["principal_id"], "spiffe://x/agent/leaf");
+        assert_eq!(dc[2]["realm"], "Agent");
     }
 }

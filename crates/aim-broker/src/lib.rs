@@ -16,7 +16,7 @@ mod pg_idempotency;
 pub use mayact::{AllowAllMayActChecker, MayActChecker, MayActError};
 #[cfg(feature = "postgres")]
 pub use pg_idempotency::PostgresIdempotency;
-pub use verify::{InMemoryVerifier, IssuerConfig, ResolvedToken, TokenVerifier};
+pub use verify::{InMemoryVerifier, IssuerConfig, ResolvedToken, TokenVerifier, VerifyError};
 
 use aim_core::{ActChain, Claims, CoreError, IdempotencyStore, JwtSigner, MayAct, Realm};
 use serde::{Deserialize, Serialize};
@@ -87,6 +87,16 @@ pub enum BrokerError {
     MayActUnavailable(String),
     #[error("server_error: core: {0}")]
     Core(#[from] CoreError),
+}
+
+impl From<VerifyError> for BrokerError {
+    /// A verification failure on a *subject* token maps to
+    /// `invalid_grant` (the same code as `SubjectToken`). The actor
+    /// path constructs `ActorToken` directly via `.map_err`, so this
+    /// `From` is only hit on the subject-token `?`.
+    fn from(e: VerifyError) -> Self {
+        BrokerError::SubjectToken(e.to_string())
+    }
 }
 
 impl BrokerError {
@@ -448,6 +458,29 @@ impl Broker {
         );
 
         Ok(resp)
+    }
+
+    /// Verify a token (any trusted issuer) and confirm `expected_audience`
+    /// is present in its `aud`. Powers the `POST /verify` convenience
+    /// endpoint (`wire-zeroid.md` §HTTP-routes). Does NOT mint anything;
+    /// purely a read.
+    ///
+    /// # Errors
+    /// [`VerifyError`] — signature / expired / not-yet-valid / unknown
+    /// issuer / missing claim / unsupported format / audience mismatch.
+    pub async fn verify(
+        &self,
+        token: &str,
+        expected_audience: &str,
+    ) -> Result<ResolvedToken, VerifyError> {
+        let resolved = self.verifier.verify(token).await?;
+        if !resolved.aud.iter().any(|a| a == expected_audience) {
+            return Err(VerifyError::AudienceMismatch {
+                expected: expected_audience.to_string(),
+                got: resolved.aud.clone(),
+            });
+        }
+        Ok(resolved)
     }
 }
 
