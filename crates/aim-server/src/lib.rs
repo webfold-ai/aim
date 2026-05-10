@@ -4,13 +4,16 @@
 //! [`build_router`]. Tests exercise the router directly via
 //! `tower::ServiceExt::oneshot`.
 //!
-//! ## Routes (Phase 2 scope)
+//! ## Routes
 //!
 //! | Method | Path | Auth | Notes |
 //! |---|---|---|---|
-//! | GET  | `/healthz` | none | liveness |
+//! | GET  | `/healthz` | none | liveness — the process is up |
+//! | GET  | `/readyz` | none | readiness — dependencies are usable |
+//! | GET  | `/.well-known/openid-configuration` | none | RFC 8414 discovery |
 //! | GET  | `/.well-known/jwks.json` | none | public keyset (RFC 7517) |
 //! | POST | `/agents/{id}/tokens` | caller headers | mint agent token; mesh-only |
+//! | POST | `/oauth/token` | subject/actor tokens | RFC 8693 token-exchange grant |
 //!
 //! ## Phase 2 caller authentication
 //!
@@ -50,6 +53,9 @@ pub struct AppState {
     pub attestor: Arc<dyn Attestor>,
     pub key_store: Arc<dyn KeyStore>,
     pub broker: Arc<Broker>,
+    /// AIM's own issuer URL — used to build the absolute URLs in the
+    /// OIDC discovery document (`jwks_uri`, `token_endpoint`).
+    pub issuer_url: String,
 }
 
 /// Build the axum router for the given state.
@@ -57,6 +63,8 @@ pub struct AppState {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .route("/.well-known/openid-configuration", get(oidc_discovery))
         .route("/.well-known/jwks.json", get(jwks))
         .route("/agents/{id}/tokens", post(issue_agent_token))
         .route("/oauth/token", post(oauth_token))
@@ -65,6 +73,87 @@ pub fn build_router(state: AppState) -> Router {
 
 async fn healthz() -> &'static str {
     "ok\n"
+}
+
+#[derive(Serialize)]
+struct ReadyBody {
+    ready: bool,
+    key_store: &'static str,
+    db: &'static str,
+}
+
+#[derive(Serialize)]
+struct NotReadyBody<'a> {
+    ready: bool,
+    component: &'a str,
+    error: String,
+}
+
+/// Readiness probe — checks the dependencies needed to serve traffic.
+/// `/healthz` stays liveness-only (the process is up); `/readyz`
+/// answers "can this instance actually do work right now".
+async fn readyz(State(state): State<AppState>) -> Response {
+    // Key store must produce an active signing key.
+    if let Err(e) = state.key_store.active_kid().await {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(NotReadyBody {
+                ready: false,
+                component: "key_store",
+                error: e.to_string(),
+            }),
+        )
+            .into_response();
+    }
+    // DB readiness is a stub until Postgres lands (Phase 5b — the
+    // Postgres-backed IdempotencyStore + audit sink).
+    (
+        StatusCode::OK,
+        Json(ReadyBody {
+            ready: true,
+            key_store: "ok",
+            db: "ok (stub — Postgres not yet wired)",
+        }),
+    )
+        .into_response()
+}
+
+#[derive(Serialize)]
+struct OidcDiscovery {
+    issuer: String,
+    jwks_uri: String,
+    token_endpoint: String,
+    grant_types_supported: Vec<&'static str>,
+    token_endpoint_auth_methods_supported: Vec<&'static str>,
+    response_types_supported: Vec<&'static str>,
+    subject_types_supported: Vec<&'static str>,
+    id_token_signing_alg_values_supported: Vec<&'static str>,
+    token_endpoint_auth_signing_alg_values_supported: Vec<&'static str>,
+}
+
+/// RFC 8414 OIDC/OAuth discovery document. Clients fetch this to find
+/// the JWKS endpoint and confirm AIM speaks the token-exchange grant.
+async fn oidc_discovery(State(state): State<AppState>) -> Response {
+    let base = state.issuer_url.trim_end_matches('/');
+    let doc = OidcDiscovery {
+        issuer: base.to_string(),
+        jwks_uri: format!("{base}/.well-known/jwks.json"),
+        token_endpoint: format!("{base}/oauth/token"),
+        grant_types_supported: vec![aim_broker::TOKEN_EXCHANGE_GRANT],
+        // The token endpoint is mesh-fronted; clients authenticate
+        // via the subject/actor tokens themselves, not a client secret.
+        token_endpoint_auth_methods_supported: vec!["none"],
+        response_types_supported: vec!["token"],
+        subject_types_supported: vec!["public"],
+        id_token_signing_alg_values_supported: vec!["ES256"],
+        token_endpoint_auth_signing_alg_values_supported: vec!["ES256"],
+    };
+    (
+        StatusCode::OK,
+        [("cache-control", "public, max-age=600")],
+        Json(doc),
+    )
+        .into_response()
 }
 
 async fn jwks(State(state): State<AppState>) -> Response {
@@ -362,6 +451,7 @@ mod tests {
                 attestor,
                 key_store,
                 broker,
+                issuer_url: AIM_ISS.to_string(),
             },
             pub_pem,
             signer,
@@ -782,5 +872,89 @@ mod tests {
             .unwrap();
         let second_json = body_json(second).await;
         assert_eq!(first_json, second_json);
+    }
+
+    // ─────────────── /readyz + OIDC discovery ──────────────────────
+
+    #[tokio::test]
+    async fn readyz_ok_when_key_store_healthy() {
+        let (state, _) = test_state_2();
+        let app = build_router(state);
+        let resp = app
+            .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["ready"], true);
+        assert_eq!(json["key_store"], "ok");
+    }
+
+    #[tokio::test]
+    async fn oidc_discovery_advertises_token_exchange_and_es256() {
+        let (state, _) = test_state_2();
+        let app = build_router(state);
+        let resp = app
+            .oneshot(
+                Request::get("/.well-known/openid-configuration")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["issuer"], AIM_ISS);
+        assert_eq!(json["jwks_uri"], format!("{AIM_ISS}/.well-known/jwks.json"));
+        assert_eq!(json["token_endpoint"], format!("{AIM_ISS}/oauth/token"));
+        let grants = json["grant_types_supported"].as_array().unwrap();
+        assert!(grants.iter().any(|g| g == TOKEN_EXCHANGE_GRANT));
+        let algs = json["id_token_signing_alg_values_supported"]
+            .as_array()
+            .unwrap();
+        assert!(algs.iter().any(|a| a == "ES256"));
+    }
+
+    #[tokio::test]
+    async fn discovery_jwks_uri_actually_resolves() {
+        // The jwks_uri the discovery doc advertises must serve a
+        // keyset whose kid matches what /oauth/token mints with.
+        let (state, _, signer) = test_state();
+        let app = build_router(state);
+
+        // Mint a token to learn the kid.
+        let subj = sign_token(&signer, LOGTO_ISS, "customer:alice", &[AIM_ISS], None).await;
+        let actor = sign_token(&signer, AIM_ISS, "spiffe://x/agent/bot", &[AIM_ISS], None).await;
+        let form = oauth_form(TOKEN_EXCHANGE_GRANT, &subj, Some(&actor), GATEWAY_AUD, None);
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::post("/oauth/token")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("idempotency-key", "idem-discovery")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let jwt = body_json(resp).await["access_token"].as_str().unwrap().to_string();
+        let kid = decode_header(&jwt).unwrap().kid.unwrap();
+
+        // The discovery doc's jwks_uri path (we know it's a relative
+        // path under the same host) → fetch it.
+        let resp = app
+            .oneshot(
+                Request::get("/.well-known/jwks.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let jwks = body_json(resp).await;
+        assert!(jwks["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k["kid"] == kid));
     }
 }

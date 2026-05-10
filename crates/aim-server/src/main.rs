@@ -3,26 +3,38 @@
 //! Reads config from env, builds the router (see [`aim_server::build_router`]),
 //! and serves it.
 //!
-//! ## Phase 3 config (minimal)
+//! ## Config
 //!
-//! - `AIM_KEY_STORE_PATH` (required) — directory of ES256 `*.pem` keys,
-//!   exactly one `*.active.pem`.
+//! Required:
+//! - `AIM_KEY_STORE_PATH` — directory of ES256 `*.pem` keys, exactly
+//!   one `*.active.pem`.
+//!
+//! Optional:
 //! - `AIM_ISSUER_URL` (default `https://aim.sanguinehost.com`) — the
-//!   `iss` of every token AIM mints.
+//!   `iss` of every token AIM mints; also the base for the discovery
+//!   document's absolute URLs.
 //! - `AIM_LISTEN` (default `127.0.0.1:8443`).
+//! - `AIM_TRUSTED_ISSUERS` — additional issuers the broker accepts
+//!   subject tokens from, beyond AIM itself. Format: `;`-separated
+//!   triples `url=Realm=pubkey_pem_path`, e.g.
+//!   `https://logto.example=Customer=/etc/aim/logto.pem;https://kanidm.example=Operator=/etc/aim/kanidm.pem`.
+//!   Realm ∈ {Customer, Operator, Agent}. AIM's own issuer (realm
+//!   Agent) is always trusted, derived from the key store's JWKS.
+//! - `AIM_AUDIENCE_REALMS` — audiences that map to a realm, for the
+//!   cross-realm gate. Format: `;`-separated pairs `audience=Realm`,
+//!   e.g. `https://admin.example=Operator`. Audiences not listed are
+//!   generic resources (no cross-realm restriction).
 //!
-//! The broker's `TokenVerifier` is configured with **only AIM's own
-//! issuer** (so it can verify AIM-issued agent / actor tokens). The
-//! Logto (customer) and Kanidm (operator) issuer configs — needed for
-//! human→agent exchanges — and the `audience → realm` map (cross-realm
-//! gating) and the SpiceDB-backed `may_act` checker are Phase 5
-//! deploy-recipe concerns; the broker *logic* for all of those is
-//! already implemented and tested, only the binary's wiring is
-//! deliberately minimal here.
+//! The SpiceDB-backed `may_act` checker is Phase 4 (gated on
+//! `sanguinehost/authzed-rs`); until then `AllowAllMayActChecker` is
+//! used. The Postgres-backed idempotency store + audit sink is Phase
+//! 5b; until then the in-memory store is used.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
 
-use aim_broker::{AllowAllMayActChecker, Broker, BrokerConfig, InMemoryVerifier, IssuerConfig};
+use aim_broker::{
+    AllowAllMayActChecker, Broker, BrokerConfig, InMemoryVerifier, IssuerConfig, TokenVerifier,
+};
 use aim_core::{FileKeyStore, InMemoryIdempotency, JwtSigner, KeyStore, Realm};
 use aim_issuer::{AgentIssuer, Attestor, DefaultIssuer, StubAttestor};
 use aim_server::{build_router, AppState};
@@ -31,6 +43,40 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
+
+fn parse_realm(s: &str) -> Result<Realm, String> {
+    match s.trim() {
+        "Customer" => Ok(Realm::Customer),
+        "Operator" => Ok(Realm::Operator),
+        "Agent" => Ok(Realm::Agent),
+        other => Err(format!("unknown realm {other:?} (want Customer|Operator|Agent)")),
+    }
+}
+
+/// Parse `AIM_TRUSTED_ISSUERS`: `;`-separated `url=Realm=path` triples.
+fn parse_trusted_issuers(s: &str) -> Result<Vec<(String, Realm, String)>, String> {
+    let mut out = Vec::new();
+    for entry in s.split(';').map(str::trim).filter(|e| !e.is_empty()) {
+        let parts: Vec<&str> = entry.split('=').collect();
+        if parts.len() != 3 {
+            return Err(format!("entry {entry:?} is not url=Realm=path"));
+        }
+        out.push((parts[0].trim().to_string(), parse_realm(parts[1])?, parts[2].trim().to_string()));
+    }
+    Ok(out)
+}
+
+/// Parse `AIM_AUDIENCE_REALMS`: `;`-separated `audience=Realm` pairs.
+fn parse_audience_realms(s: &str) -> Result<Vec<(String, Realm)>, String> {
+    let mut out = Vec::new();
+    for entry in s.split(';').map(str::trim).filter(|e| !e.is_empty()) {
+        let (aud, realm) = entry
+            .split_once('=')
+            .ok_or_else(|| format!("entry {entry:?} is not audience=Realm"))?;
+        out.push((aud.trim().to_string(), parse_realm(realm)?));
+    }
+    Ok(out)
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -52,41 +98,90 @@ async fn main() -> Result<()> {
         Arc::new(FileKeyStore::load(&key_dir).context("loading key store")?);
     let signer = Arc::new(JwtSigner::new(key_store.clone()));
 
-    // Issuer (Phase 2).
+    // ── Issuer (Phase 2) ────────────────────────────────────────────
     let issuer: Arc<dyn AgentIssuer> = Arc::new(DefaultIssuer::new(signer.clone(), issuer_url.clone()));
     let attestor: Arc<dyn Attestor> = Arc::new(StubAttestor);
 
-    // Broker (Phase 3) — verifier trusts AIM's own issuer only.
+    // ── Broker (Phase 3) ────────────────────────────────────────────
+    // AIM's own issuer config (always trusted), from the key store's JWKS.
     let jwks = key_store.jwks().await.context("building JWKS for broker verifier")?;
     let first_jwk = jwks
         .keys
         .first()
         .ok_or_else(|| anyhow!("key store produced an empty JWKS"))?;
-    let aim_issuer_cfg = IssuerConfig::from_jwk(&issuer_url, Realm::Agent, first_jwk)
-        .map_err(|e| anyhow!("building AIM issuer config for broker: {e}"))?;
-    let verifier = Arc::new(InMemoryVerifier::new(vec![aim_issuer_cfg]));
+    let mut issuer_configs = vec![IssuerConfig::from_jwk(&issuer_url, Realm::Agent, first_jwk)
+        .map_err(|e| anyhow!("building AIM issuer config: {e}"))?];
+
+    // Additional trusted issuers (Logto / Kanidm / …) from env.
+    let mut extra_issuer_count = 0usize;
+    if let Ok(spec) = std::env::var("AIM_TRUSTED_ISSUERS") {
+        for (url, realm, path) in
+            parse_trusted_issuers(&spec).map_err(|e| anyhow!("AIM_TRUSTED_ISSUERS: {e}"))?
+        {
+            let pem = std::fs::read(&path)
+                .with_context(|| format!("reading trusted-issuer pubkey {path:?}"))?;
+            issuer_configs.push(
+                IssuerConfig::from_ec_pem(&url, realm, &pem)
+                    .map_err(|e| anyhow!("trusted issuer {url}: {e}"))?,
+            );
+            extra_issuer_count += 1;
+        }
+    }
+    let verifier: Arc<dyn TokenVerifier> = Arc::new(InMemoryVerifier::new(issuer_configs));
+
+    // Audience → realm map (cross-realm gate) from env.
+    let mut broker_config = BrokerConfig::new(issuer_url.clone());
+    let mut audience_realm_count = 0usize;
+    if let Ok(spec) = std::env::var("AIM_AUDIENCE_REALMS") {
+        for (aud, realm) in
+            parse_audience_realms(&spec).map_err(|e| anyhow!("AIM_AUDIENCE_REALMS: {e}"))?
+        {
+            broker_config = broker_config.with_audience_realm(aud, realm);
+            audience_realm_count += 1;
+        }
+    }
+
     let broker = Arc::new(Broker::new(
         signer,
         verifier,
         Arc::new(InMemoryIdempotency::new()),
         Arc::new(AllowAllMayActChecker),
-        BrokerConfig::new(issuer_url.clone()),
+        broker_config,
     ));
-    warn!(
-        "broker verifier configured with AIM issuer only; Logto/Kanidm \
-         issuer configs, audience→realm map, and SpiceDB may_act are \
-         Phase 5 deploy-recipe wiring"
-    );
 
+    if extra_issuer_count == 0 {
+        warn!(
+            "AIM_TRUSTED_ISSUERS unset — the broker trusts only AIM's own \
+             issuer; human→agent exchanges (Logto/Kanidm subjects) will be \
+             rejected. Set AIM_TRUSTED_ISSUERS for production."
+        );
+    }
+    if audience_realm_count == 0 {
+        warn!(
+            "AIM_AUDIENCE_REALMS unset — no audience is realm-mapped, so the \
+             cross-realm gate never fires. Set AIM_AUDIENCE_REALMS for \
+             operator/customer surfaces."
+        );
+    }
+    warn!("may_act check = AllowAllMayActChecker (Phase 3 stub); idempotency = in-memory (Phase 5b adds Postgres)");
+
+    // ── Serve ───────────────────────────────────────────────────────
     let state = AppState {
         issuer,
         attestor,
         key_store,
         broker,
+        issuer_url: issuer_url.clone(),
     };
     let app = build_router(state);
 
-    info!(?addr, %issuer_url, "aim-server starting");
+    info!(
+        ?addr,
+        %issuer_url,
+        trusted_issuers = extra_issuer_count + 1,
+        audience_realms = audience_realm_count,
+        "aim-server starting"
+    );
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
