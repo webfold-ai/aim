@@ -27,7 +27,7 @@
 //! be publicly exposed.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
 use aim_broker::{Broker, BrokerError, ExchangeRequest};
 use aim_core::KeyStore;
@@ -121,7 +121,6 @@ pub struct AppState {
 }
 
 /// Build the axum router for the given state.
-#[must_use]
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
@@ -583,7 +582,7 @@ mod tests {
         let mut c = Claims::new(
             iss.to_string(),
             sub.to_string(),
-            aud.iter().map(|s| s.to_string()).collect(),
+            aud.iter().map(std::string::ToString::to_string).collect(),
             Duration::from_secs(120),
         )
         .unwrap();

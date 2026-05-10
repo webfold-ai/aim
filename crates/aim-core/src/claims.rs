@@ -50,7 +50,7 @@ pub struct DelegationStep {
 /// - `sub` — SPIFFE URI for agent realm; `customer:<id>` / `operator:<id>` for human realms
 /// - `aud` — non-empty array (mandatory per iter-17a §rec-1)
 /// - `exp` — `iat + ≤ 300` seconds for AIM-issued tokens
-/// - `jti` — UUIDv4 / v7 for replay defence + audit cross-reference
+/// - `jti` — `UUIDv4` / v7 for replay defence + audit cross-reference
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claims {
     pub iss: String,
@@ -300,6 +300,7 @@ impl ActChain {
 
     /// Walk the chain outermost → innermost (current → oldest).
     /// Yields `(sub, iss)` tuples so callers can resolve realms.
+    #[must_use] 
     pub fn walk(&self) -> ActChainWalker<'_> {
         ActChainWalker { next: Some(self) }
     }

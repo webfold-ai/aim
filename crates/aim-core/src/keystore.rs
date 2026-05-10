@@ -171,6 +171,11 @@ impl FileKeyStore {
     /// - `CoreError::InvalidKey` if no `*.active.pem` is found, or more
     ///   than one, or any PEM fails to parse.
     /// - `CoreError::Io` on directory-read failures.
+    // `.pem` / `.active.pem` are a deliberate lowercase filename
+    // convention; case-insensitivity isn't a requirement here, and
+    // `.active.pem` is not a single extension that `Path::extension`
+    // could match anyway.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)]
     pub fn load(dir: impl AsRef<Path>) -> Result<Self, CoreError> {
         let dir = dir.as_ref();
         let mut active: Option<LoadedKey> = None;

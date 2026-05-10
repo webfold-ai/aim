@@ -20,14 +20,14 @@
 //!
 //! Every issuance emits a structured `tracing::info!` event
 //! (`event = "aim.agent.issued"`) carrying the SPIFFE id, audience,
-//! `jti`, `kid`, and `exp`. Vector → ClickHouse picks this up as the
+//! `jti`, `kid`, and `exp`. Vector → `ClickHouse` picks this up as the
 //! audit row. Phase 5 adds a direct Postgres `AuditSink`.
 //!
 //! See `docs/ARCHITECTURE.md` § `aim-issuer` and `docs/ROADMAP.md`
 //! § Phase 2.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
 use aim_core::{Claims, CoreError, JwtSigner, MayAct, Realm};
 use async_trait::async_trait;
@@ -75,7 +75,7 @@ pub trait Attestor: Send + Sync {
 /// rejects everything else.
 ///
 /// iter-19 replaces this with `AttestationVerifier` impls (TPM,
-/// WebAuthn, file-based) that chain OIDC attestation. Until then, the
+/// `WebAuthn`, file-based) that chain OIDC attestation. Until then, the
 /// mesh-only deployment topology is the real boundary — only operator
 /// workstations can reach the issuance route.
 #[derive(Clone, Debug, Default)]

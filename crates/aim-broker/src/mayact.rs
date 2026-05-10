@@ -2,7 +2,7 @@
 //!
 //! Before minting a composite token, the broker MUST verify the actor
 //! is permitted to act on behalf of the subject for the requested
-//! resource. iter-17 §12 wires this to SpiceDB's `may_act_as`
+//! resource. iter-17 §12 wires this to `SpiceDB`'s `may_act_as`
 //! permission over the iter-13b agent schema.
 //!
 //! Phase 3 ships [`AllowAllMayActChecker`] (stub — always allows) so
@@ -12,8 +12,8 @@
 //! is gated on ferrousgate iter-13b merging.
 //!
 //! Error mapping per iter-17 §12:
-//! - SpiceDB returns FALSE → [`MayActError::Denied`] → `invalid_grant`
-//! - SpiceDB unreachable    → [`MayActError::Unavailable`] → `temporarily_unavailable`
+//! - `SpiceDB` returns FALSE → [`MayActError::Denied`] → `invalid_grant`
+//! - `SpiceDB` unreachable    → [`MayActError::Unavailable`] → `temporarily_unavailable`
 //!   (NOT `invalid_grant` — operators must distinguish "you can't"
 //!   from "we can't right now").
 
@@ -71,19 +71,19 @@ pub(crate) mod testing {
 
     /// A configurable checker for tests: programmable to allow, deny,
     /// or report unavailable.
-    pub struct MockMayActChecker {
+    pub(crate) struct MockMayActChecker {
         outcome: Mutex<Outcome>,
     }
 
     #[derive(Clone)]
-    pub enum Outcome {
+    pub(crate) enum Outcome {
         Allow,
         Deny,
         Unavailable(String),
     }
 
     impl MockMayActChecker {
-        pub fn new(outcome: Outcome) -> Self {
+        pub(crate) fn new(outcome: Outcome) -> Self {
             Self {
                 outcome: Mutex::new(outcome),
             }

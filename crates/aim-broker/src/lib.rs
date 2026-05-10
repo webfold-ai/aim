@@ -5,7 +5,7 @@
 //! `docs/ROADMAP.md` § Phase 3.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
 mod mayact;
 mod verify;
@@ -78,7 +78,7 @@ pub enum BrokerError {
     /// `requested_token_type` other than `urn:...:jwt` (iter-17 §11 / §rec-10).
     #[error("invalid_request: requested_token_type unsupported (only urn:ietf:params:oauth:token-type:jwt)")]
     UnsupportedRequestedTokenType,
-    /// SpiceDB `may_act_as` denied (iter-17 §12).
+    /// `SpiceDB` `may_act_as` denied (iter-17 §12).
     #[error("invalid_grant: may_act denied")]
     MayActDenied,
     /// `may_act` policy backend unreachable (iter-17 §12 →
@@ -224,6 +224,10 @@ impl Broker {
     /// # Errors
     /// See [`BrokerError`]; `oauth_error_code()` / `http_status()`
     /// map each variant to the wire response.
+    // The flow is a deliberately linear 12-step pipeline (each step
+    // numbered + commented); splitting it into helpers would obscure
+    // the order more than the length does.
+    #[allow(clippy::too_many_lines)]
     pub async fn exchange(
         &self,
         req: &ExchangeRequest,
@@ -287,19 +291,18 @@ impl Broker {
             // agent subject it's ambiguous → treat as Anonymous, which
             // never matches Customer/Operator → reject.
             let effective_subject_realm = effective_subject_realm(&subject);
-            let ok = match (effective_subject_realm, aud_realm) {
-                (Realm::Customer, Realm::Customer) => true,
-                (Realm::Operator, Realm::Operator) => true,
-                // Any audience that maps to Agent realm is treated
-                // permissively here (the actor-token requirement and
-                // may_act check are the guards).
-                (_, Realm::Agent) => true,
-                // Anonymous-mapped audience is unusual; allow.
-                (_, Realm::Anonymous) => true,
-                // Everything else (Customer→Operator, Operator→Customer,
-                // chain-less/ambiguous agent → realm-mapped surface) is denied.
-                _ => false,
-            };
+            // Allowed: same human realm on both sides; OR any audience
+            // that maps to the Agent realm (the actor-token requirement
+            // and may_act check are the guards) or the unusual
+            // Anonymous-mapped audience. Everything else
+            // (Customer→Operator, Operator→Customer, chain-less/
+            // ambiguous agent → realm-mapped surface) is denied.
+            let ok = matches!(
+                (effective_subject_realm, aud_realm),
+                (Realm::Customer, Realm::Customer)
+                    | (Realm::Operator, Realm::Operator)
+                    | (_, Realm::Agent | Realm::Anonymous)
+            );
             if !ok {
                 return Err(BrokerError::CrossRealm {
                     subject_realm: effective_subject_realm,
@@ -456,7 +459,7 @@ impl Broker {
 /// realms, and resolving them needs the issuer map. Phase 3 keeps it
 /// simple: an agent subject with no chain → `Anonymous` (won't match a
 /// realm-mapped audience → rejected); an agent subject *with* a chain
-/// → `Agent` (the depth cap + may_act are the guards). Human subjects
+/// → `Agent` (the depth cap + `may_act` are the guards). Human subjects
 /// → their own realm.
 fn effective_subject_realm(subject: &ResolvedToken) -> Realm {
     match subject.realm {
@@ -577,7 +580,7 @@ mod tests {
         let mut c = Claims::new(
             iss.to_string(),
             sub.to_string(),
-            aud.iter().map(|s| s.to_string()).collect(),
+            aud.iter().map(std::string::ToString::to_string).collect(),
             Duration::from_secs(120),
         )
         .unwrap();
@@ -596,22 +599,19 @@ mod tests {
         audience: &[&str],
         scope: Option<&str>,
     ) -> ExchangeRequest {
+        // actor_token_type is only meaningful when actor_token is Some.
+        let actor_token_type = actor_token.as_ref().map(|_| JWT_TOKEN_TYPE.to_string());
         ExchangeRequest {
             grant_type: TOKEN_EXCHANGE_GRANT.to_string(),
             subject_token,
             subject_token_type: JWT_TOKEN_TYPE.to_string(),
             actor_token,
-            actor_token_type: actor_token_type_if_present(),
-            audience: audience.iter().map(|s| s.to_string()).collect(),
+            actor_token_type,
+            audience: audience.iter().map(std::string::ToString::to_string).collect(),
             resource: None,
             scope: scope.map(str::to_string),
             requested_token_type: None,
         }
-    }
-    // helper to keep `req` terse — actor_token_type is only meaningful
-    // when actor_token is Some; tests that pass an actor set it.
-    fn actor_token_type_if_present() -> Option<String> {
-        Some(JWT_TOKEN_TYPE.to_string())
     }
 
     fn decode_composite(rig: &Rig, jwt: &str, aud: &str) -> Claims {
@@ -947,7 +947,7 @@ mod tests {
         let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
         std::fs::write(
             dir.path().join("k.active.pem"),
-            sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string(),
+            sk.to_pkcs8_pem(LineEnding::LF).unwrap(),
         )
         .unwrap();
         let pub_pem = sk.public_key().to_public_key_pem(LineEnding::LF).unwrap();

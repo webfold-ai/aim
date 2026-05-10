@@ -1,0 +1,99 @@
+# Changelog
+
+All notable changes to AIM are recorded here. Format loosely follows
+[Keep a Changelog](https://keepachangelog.com/); versions follow
+[SemVer](https://semver.org/).
+
+## [Unreleased] — v0.1.0 (preparing)
+
+First functional release. AIM is the agent identity provider +
+RFC 8693 token-exchange broker for the Sanguinehost / Tasmanian Cloud
+stack: it mints agent identities and exchanges Customer (Logto) /
+Operator (Kanidm) / Agent (AIM) subject tokens into composite tokens
+carrying a nested `act` delegation chain.
+
+### Added
+
+- **`aim-core`** — ES256 JWT signing, RFC 7517 JWKS, RFC 7638 `kid`
+  derivation, `FileKeyStore` (PEM keys, `*.active.pem` convention +
+  rotation-window keys), strongly-typed `Claims` with a 300-second TTL
+  cap, `ActChain` (RFC 8693 §4.1.5 nested encoding), `InMemoryIdempotency`.
+- **`aim-issuer`** — initial agent-token issuance: `AgentIssuer` trait
+  + `DefaultIssuer` (request policy: `spiffe://` `sub`, non-empty
+  `aud`, TTL cap), `Attestor` trait + `StubAttestor` (accepts
+  `Realm::Operator` callers; hardware/WebAuthn attestation is a later
+  iter). Emits a structured `aim.agent.issued` audit event.
+- **`aim-broker`** — RFC 8693 token-exchange grant (`exchange()`):
+  idempotency cache, `requested_token_type` check, mandatory non-empty
+  `audience`, subject-token verification (`TokenVerifier` /
+  `InMemoryVerifier`, realm derived from the `iss` URL — never
+  self-asserted), delegation-depth cap (default 3), default-deny
+  cross-realm exchange, actor-token requirement for agent-realm
+  audiences with `jti`-replay defence, `may_act` enforcement
+  (`MayActChecker` trait), scope attenuation (subset of subject scope),
+  composite-token mint (top-level subject preserved per §4.1.6, nested
+  `act`), response caching, `aim.token.exchanged` audit event.
+  `PostgresIdempotency` behind the `postgres` feature (shared cache for
+  multi-replica deployments; `sweep_expired` for cleanup).
+- **`aim-server`** — axum HTTP surface:
+  - `GET /healthz` — liveness
+  - `GET /readyz` — readiness (key-store check; DB stub)
+  - `GET /.well-known/openid-configuration` — RFC 8414 discovery
+  - `GET /.well-known/jwks.json` — RFC 7517 keyset
+  - `POST /agents/{id}/tokens` — mint an agent token (mesh-only)
+  - `POST /oauth/token` — RFC 8693 token-exchange grant
+  - Per-source-IP rate limiting on `/oauth/token` (429 + `Retry-After`).
+  - RFC 6749 / RFC 8693-shaped error responses.
+  - Env config: `AIM_KEY_STORE_PATH`, `AIM_ISSUER_URL`, `AIM_LISTEN`,
+    `AIM_TRUSTED_ISSUERS` (additional issuers + realms), `AIM_AUDIENCE_REALMS`
+    (cross-realm gate), `AIM_DATABASE_URL` (Postgres idempotency, with
+    the `postgres` feature), `AIM_OAUTH_RATE_PER_MIN`.
+- **`docs/`** — ARCHITECTURE, ROADMAP, UPSTREAM-IMPORT, MIGRATION-INVENTORY.
+- **`migrations/0001_idempotency.sql`** — explicit-migration path for
+  the Postgres idempotency table (the `postgres` build also bootstraps
+  it in-process).
+- 107 tests; `cargo clippy --workspace --all-targets` clean (default
+  and `--features postgres`).
+
+### Known limitations
+
+- **`may_act` enforcement is a no-op in v0.1.0.** The only
+  `MayActChecker` impl shipped is `AllowAllMayActChecker`. The
+  SpiceDB-backed checker (`SpiceDbMayActChecker`, behind the `spicedb`
+  feature, over the iter-13b agent schema) lands in **v0.2.0** — it is
+  gated on `sanguinehost/authzed-rs` being populated, which is gated on
+  ferrousgate iter-13b merging. **Do not rely on `may_act` policy
+  enforcement when deploying v0.1.0.** The cross-realm gate, the
+  delegation-depth cap, short token TTLs, and the actor-token `jti`
+  replay window are the controls that *are* enforced.
+- **`jsonwebtoken::EncodingKey` does not zeroize.** The zeroizing
+  `p256::SigningKey` is retained on `LoadedKey` for a future hardened
+  signer path that signs JWS directly; until then private-key bytes
+  may persist in `EncodingKey`'s heap allocation.
+- **Single-region.** No multi-region story. Operators needing
+  geo-redundancy should run multiple AIM deployments behind their own
+  routing.
+- **Header-derived authority is mesh-only.** `POST /agents/{id}/tokens`
+  trusts `X-Caller-Realm` / `X-Caller-Id`, and the `/oauth/token` rate
+  limiter trusts `X-Forwarded-For`. These carry no authority off the
+  management mesh / behind the proxy — never expose these routes
+  publicly without the proxy in front. Phase 5b replaces the
+  `X-Caller-*` headers with bearer-JWT verification via
+  `agent-identity-resolver`.
+- **Idempotency `actor-jti` sentinels share the idempotency table.**
+  Replay-defence rows (`actor-jti:<jti>`, status 0, 5-min TTL) live in
+  the same table as response cache entries. Functionally fine; a future
+  iter may split them.
+- **Multi-audience `/oauth/token` requests** arrive as a single
+  comma-separated `audience` field, not RFC 8693 repeated parameters
+  (audience values are URLs; commas would be `%2C`-encoded). Proper
+  repeated-parameter parsing is a Phase 5b refinement.
+
+### Dependencies
+
+- Hard fork of [`highflame-ai/zeroid`](https://github.com/highflame-ai/zeroid)
+  (Go) — preserved as a `git subtree` under `upstream/zeroid/` for
+  reference; AIM is a Rust reimplementation, not a wrapper.
+- Apache-2.0 (matches upstream).
+
+[Unreleased]: https://github.com/sanguinehost/aim/commits/main

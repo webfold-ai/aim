@@ -337,7 +337,7 @@ mod tests {
         let sk2 = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
         std::fs::write(
             dir2.path().join("k.active.pem"),
-            sk2.to_pkcs8_pem(LineEnding::LF).unwrap().to_string(),
+            sk2.to_pkcs8_pem(LineEnding::LF).unwrap(),
         )
         .unwrap();
         let signer2 = JwtSigner::new(Arc::new(FileKeyStore::load(dir2.path()).unwrap()));

@@ -55,6 +55,9 @@ use tracing_subscriber::EnvFilter;
 /// `AIM_DATABASE_URL` set, returns a `PostgresIdempotency` (shared
 /// across replicas) and spawns a 10-minute `sweep_expired` task;
 /// otherwise an in-memory store.
+// `async` because the `postgres` branch awaits `PostgresIdempotency::connect`;
+// without the feature there's no await, hence the allow.
+#[cfg_attr(not(feature = "postgres"), allow(clippy::unused_async))]
 async fn build_idempotency_store() -> Result<Arc<dyn IdempotencyStore>> {
     #[cfg(feature = "postgres")]
     {

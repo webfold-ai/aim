@@ -16,7 +16,7 @@
 //! See `docs/ROADMAP.md` § Phase 1 for the implementation sequence.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
 mod claims;
 mod errors;
