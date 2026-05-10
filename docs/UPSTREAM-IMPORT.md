@@ -13,13 +13,39 @@ with push access to `sanguinehost/aim`.
 - **History preserved selectively.** `--squash` keeps the upstream
   history visible via the squash commit's body without bloating
   AIM's git history.
-- **Selective lift.** AIM-original code lives in `crates/aim-*`.
-  Upstream-derived code lives under `upstream/zeroid/` and is lifted
-  *deliberately* into the AIM crates with clear `// Origin:` comments
-  rather than imported wholesale.
+- **Selective lift.** AIM-original Rust code lives in `crates/aim-*`.
+  Upstream-derived design lives under `upstream/zeroid/` and is
+  ported *deliberately* into Rust crates with clear `// Origin:`
+  comments rather than imported wholesale.
 
 A submodule would force every clone to fetch from the upstream and
 couples our CI to the upstream's availability. A subtree is one-time.
+
+## Language note
+
+**Upstream is Go; AIM is Rust.** This is a semantic hard fork, not a
+language-preserving lift. We do not cross-compile, do not shell out
+to upstream binaries, and do not use any Go tooling in AIM's build.
+The `upstream/zeroid/` directory is reference material — read it,
+diff against future upstream pulls, but do not try to compile it.
+
+The Cargo workspace excludes `upstream/zeroid/` explicitly. `cargo
+build` ignores it; `cargo test` ignores it; `cargo clippy` ignores
+it. If you ever see Cargo trying to read those files, the workspace
+exclusion has regressed and that is a bug.
+
+## Status (post-import)
+
+The subtree was added on 2026-05-09 (pre-update completion was
+2026-05-10) at upstream commit `8843988`. Verify the current state
+by running:
+
+```bash
+git -C /home/ctown/projects/sanguinehost/aim log --oneline | grep -i zeroid
+# Expected output:
+#   <sha> Merge commit '<inner-sha>' as 'upstream/zeroid'
+#   <sha> Squashed 'upstream/zeroid/' content from commit 8843988
+```
 
 ---
 
