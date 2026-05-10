@@ -10,7 +10,12 @@
 mod mayact;
 mod verify;
 
+#[cfg(feature = "postgres")]
+mod pg_idempotency;
+
 pub use mayact::{AllowAllMayActChecker, MayActChecker, MayActError};
+#[cfg(feature = "postgres")]
+pub use pg_idempotency::PostgresIdempotency;
 pub use verify::{InMemoryVerifier, IssuerConfig, ResolvedToken, TokenVerifier};
 
 use aim_core::{ActChain, Claims, CoreError, IdempotencyStore, JwtSigner, MayAct, Realm};
