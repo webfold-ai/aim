@@ -1,20 +1,18 @@
-//! `aim-server` — AIM HTTP binary.
+//! `aim-server` binary entrypoint.
 //!
-//! Routes (per `docs/ARCHITECTURE.md` § aim-server):
-//!   POST   /oauth/token                            (token-exchange grant; iter-17)
-//!   POST   /agents/{id}/tokens                     (initial agent issuance; iter-16)
-//!   POST   /verify                                 (convenience verify; wire-zeroid §HTTP)
-//!   GET    /.well-known/openid-configuration       (OIDC discovery)
-//!   GET    /.well-known/jwks.json                  (public keyset)
-//!   GET    /healthz                                (liveness, public)
-//!   GET    /readyz                                 (DB + key store, mesh-only)
+//! Reads config from env, builds the router (see [`aim_server::build_router`]),
+//! and serves it. Phase 5 fleshes out config (key-store path, issuer
+//! URL, DB URL, SpiceDB endpoint) — Phase 2 uses minimal env vars and
+//! sane defaults.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
-use anyhow::Result;
-use axum::{routing::get, Router};
+use aim_core::{FileKeyStore, JwtSigner, KeyStore};
+use aim_issuer::{AgentIssuer, Attestor, DefaultIssuer, StubAttestor};
+use aim_server::{build_router, AppState};
+use anyhow::{Context, Result};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
@@ -25,20 +23,31 @@ async fn main() -> Result<()> {
         .json()
         .init();
 
-    let app = Router::new().route("/healthz", get(healthz));
-
+    let key_dir = std::env::var("AIM_KEY_STORE_PATH")
+        .context("AIM_KEY_STORE_PATH must be set (directory of ES256 *.pem keys; one *.active.pem)")?;
+    let issuer_url = std::env::var("AIM_ISSUER_URL").unwrap_or_else(|_| {
+        "https://aim.sanguinehost.com".to_string()
+    });
     let addr: SocketAddr = std::env::var("AIM_LISTEN")
         .unwrap_or_else(|_| "127.0.0.1:8443".into())
-        .parse()?;
+        .parse()
+        .context("AIM_LISTEN must be a valid socket address")?;
 
-    info!(?addr, "aim-server starting (Phase 0 skeleton)");
+    let key_store: Arc<dyn KeyStore> =
+        Arc::new(FileKeyStore::load(&key_dir).context("loading key store")?);
+    let signer = Arc::new(JwtSigner::new(key_store.clone()));
+    let issuer: Arc<dyn AgentIssuer> = Arc::new(DefaultIssuer::new(signer, issuer_url.clone()));
+    let attestor: Arc<dyn Attestor> = Arc::new(StubAttestor);
 
+    let state = AppState {
+        issuer,
+        attestor,
+        key_store,
+    };
+    let app = build_router(state);
+
+    info!(?addr, %issuer_url, "aim-server starting");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
-
     Ok(())
-}
-
-async fn healthz() -> &'static str {
-    "ok\n"
 }

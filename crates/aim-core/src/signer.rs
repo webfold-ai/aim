@@ -4,7 +4,11 @@
 //! with the active key from a [`KeyStore`]. The output header carries
 //! `alg=ES256`, `typ=JWT`, and `kid` from the keystore's active key.
 
-use crate::{claims::Claims, errors::CoreError, keystore::KeyStore};
+use crate::{
+    claims::Claims,
+    errors::CoreError,
+    keystore::{KeyStore, Kid},
+};
 use jsonwebtoken::{Algorithm, Header};
 use std::sync::Arc;
 
@@ -16,6 +20,14 @@ impl JwtSigner {
     #[must_use]
     pub fn new(key_store: Arc<dyn KeyStore>) -> Self {
         Self { key_store }
+    }
+
+    /// The `kid` of the key this signer currently signs with.
+    ///
+    /// # Errors
+    /// Propagates `CoreError` from the underlying key store.
+    pub async fn active_kid(&self) -> Result<Kid, CoreError> {
+        self.key_store.active_kid().await
     }
 
     /// Sign the given claims into a compact JWS.

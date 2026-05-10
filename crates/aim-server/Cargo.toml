@@ -1,6 +1,6 @@
 [package]
 name = "aim-server"
-description = "AIM HTTP server binary. axum surface for /oauth/token, /verify, /healthz, OIDC discovery, JWKS."
+description = "AIM HTTP server. axum surface for /agents/{id}/tokens, /verify, /healthz, /.well-known/jwks.json."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -10,6 +10,10 @@ rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[lib]
+name = "aim_server"
+path = "src/lib.rs"
 
 [[bin]]
 name = "aim-server"
@@ -29,7 +33,7 @@ aim-broker = { workspace = true }
 
 axum = { workspace = true }
 tokio = { workspace = true }
-tower = { workspace = true }
+tower = { workspace = true, features = ["util"] }
 tower-http = { workspace = true }
 
 anyhow = { workspace = true }
@@ -43,5 +47,9 @@ tracing-subscriber = { workspace = true }
 sqlx = { workspace = true, optional = true }
 
 [dev-dependencies]
+http-body-util = "0.1"
+jsonwebtoken = { workspace = true }
+p256 = { workspace = true }
 reqwest = { workspace = true }
+tempfile = { workspace = true }
 tokio-test = { workspace = true }
