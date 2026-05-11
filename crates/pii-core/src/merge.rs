@@ -17,13 +17,23 @@ impl Span {
     /// A span with a `'static` label (regex/checksum pass).
     #[must_use]
     pub fn at(entity_type: &'static str, start: usize, end: usize, score: f32) -> Self {
-        Self { entity_type: Cow::Borrowed(entity_type), start, end, score }
+        Self {
+            entity_type: Cow::Borrowed(entity_type),
+            start,
+            end,
+            score,
+        }
     }
 
     /// A span with an owned label (NER pass).
     #[must_use]
     pub fn owned(entity_type: String, start: usize, end: usize, score: f32) -> Self {
-        Self { entity_type: Cow::Owned(entity_type), start, end, score }
+        Self {
+            entity_type: Cow::Owned(entity_type),
+            start,
+            end,
+            score,
+        }
     }
 }
 
@@ -50,7 +60,11 @@ pub fn apply(text: &str, spans: &[Span]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut pos = 0usize;
     for s in spans {
-        if s.start < pos || s.end > text.len() || !text.is_char_boundary(s.start) || !text.is_char_boundary(s.end) {
+        if s.start < pos
+            || s.end > text.len()
+            || !text.is_char_boundary(s.start)
+            || !text.is_char_boundary(s.end)
+        {
             continue; // defensive — merge_spans already enforces this
         }
         out.push_str(&text[pos..s.start]);
@@ -89,7 +103,10 @@ mod tests {
 
     #[test]
     fn out_of_range_spans_dropped() {
-        let merged = merge_spans(vec![Span::at("X", 5, 5, 1.0), Span::at("Y", 3, 100, 1.0)], 10);
+        let merged = merge_spans(
+            vec![Span::at("X", 5, 5, 1.0), Span::at("Y", 3, 100, 1.0)],
+            10,
+        );
         assert!(merged.is_empty());
     }
 }

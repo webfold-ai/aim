@@ -3,8 +3,10 @@
 yanked = "deny"
 
 [licenses]
-# permissive-only — match the rest of the platform's licensing posture
-allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "MPL-2.0"]
+# permissive-only — match the rest of the platform's licensing posture.
+# CDLA-Permissive-2.0 covers `webpki-roots` (the Mozilla CA bundle, pulled in via ureq → hf-hub) —
+# a permissive data-license, fine for redistribution.
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "MPL-2.0", "CDLA-Permissive-2.0"]
 confidence-threshold = 0.9
 
 [bans]

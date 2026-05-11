@@ -36,6 +36,9 @@ services:
       HF_TOKEN: ${HF_TOKEN:-}
       HF_HOME: /var/cache/pii-model
       RUST_LOG: ${RUST_LOG:-info}
+      # OpenTelemetry — set OTEL_EXPORTER_OTLP_ENDPOINT in .env to also export spans (OTLP/HTTP); unset = log-only.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-pii-svc}
     volumes:
       - pii-model-cache:/var/cache/pii-model
     ports:

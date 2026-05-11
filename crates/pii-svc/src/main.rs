@@ -12,6 +12,10 @@
 //! Optional bearer auth: if `PII_SVC_TOKEN` is set, `/redact` requires `Authorization: Bearer <token>`.
 //! Listens on `0.0.0.0:${PII_SVC_PORT:-7780}`. Detection config (`PII_REGEX`, `PII_NER`,
 //! `PII_MODEL_ID`, `PII_LABELS`) is read by `pii_core::Engine::from_env`.
+//!
+//! Logs → stderr; level via `RUST_LOG` (default `info`). If `OTEL_EXPORTER_OTLP_ENDPOINT` is set,
+//! spans also export there (OTLP/HTTP, batched); `OTEL_SERVICE_NAME` overrides the resource name
+//! (default `pii-svc`). Drains in-flight requests on Ctrl-C / `SIGTERM` so the exporter flushes.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -22,7 +26,11 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use opentelemetry_otlp::WithExportConfig as _;
 use pii_core::{Engine, RedactRequest, RedactResponse};
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
+use tracing_subscriber::Layer as _;
 
 const DEFAULT_PORT: u16 = 7780;
 
@@ -34,18 +42,19 @@ struct AppState {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    let otel = init_telemetry();
 
     let port: u16 = match std::env::var("PII_SVC_PORT") {
-        Ok(v) => v.trim().parse().with_context(|| format!("PII_SVC_PORT is not a u16: {v:?}"))?,
+        Ok(v) => v
+            .trim()
+            .parse()
+            .with_context(|| format!("PII_SVC_PORT is not a u16: {v:?}"))?,
         Err(_) => DEFAULT_PORT,
     };
-    let token = std::env::var("PII_SVC_TOKEN").ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
+    let token = std::env::var("PII_SVC_TOKEN")
+        .ok()
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty());
 
     // Build the engine up front — this may download/load the GLiNER model (fail-soft inside).
     let engine = Engine::from_env();
@@ -63,13 +72,65 @@ async fn main() -> anyhow::Result<()> {
         .with_state(state);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| format!("bind {addr}"))?;
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("bind {addr}"))?;
     tracing::info!(%addr, "listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")?;
+    if let Some(p) = otel {
+        let _ = p.shutdown(); // flush pending spans
+    }
+    tracing::info!("pii-svc stopped");
     Ok(())
+}
+
+/// Init the global `tracing` subscriber: env-filter (`RUST_LOG`, default `info`) + a stderr fmt
+/// layer + — if `OTEL_EXPORTER_OTLP_ENDPOINT` is set — an OTLP/HTTP batch span exporter. Returns
+/// the tracer provider, if any, so `main` can `shutdown()` it (flush) on the way out.
+fn init_telemetry() -> Option<opentelemetry_sdk::trace::TracerProvider> {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let fmt = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stderr)
+        .boxed();
+    let provider: Option<opentelemetry_sdk::trace::TracerProvider> =
+        std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
+            .ok()
+            .filter(|e| !e.trim().is_empty())
+            .and_then(|endpoint| {
+                let service = std::env::var("OTEL_SERVICE_NAME")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "pii-svc".to_owned());
+                let exporter = opentelemetry_otlp::SpanExporter::builder()
+                    .with_http()
+                    .with_endpoint(format!("{}/v1/traces", endpoint.trim_end_matches('/')))
+                    .build()
+                    .ok()?; // exporter-build failure ⇒ run without trace export
+                let resource = opentelemetry_sdk::Resource::new([opentelemetry::KeyValue::new(
+                    "service.name",
+                    service,
+                )]);
+                let p = opentelemetry_sdk::trace::TracerProvider::builder()
+                    .with_batch_exporter(exporter, opentelemetry_sdk::runtime::Tokio)
+                    .with_resource(resource)
+                    .build();
+                opentelemetry::global::set_tracer_provider(p.clone());
+                Some(p)
+            });
+    let otel_layer = provider.as_ref().map(|p| {
+        use opentelemetry::trace::TracerProvider as _;
+        tracing_opentelemetry::layer().with_tracer(p.tracer("pii-svc"))
+    });
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(fmt)
+        .with(otel_layer)
+        .init();
+    provider
 }
 
 async fn healthz() -> &'static str {
@@ -91,9 +152,12 @@ async fn redact(
             return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
         }
     }
-    let Json(req) = match body {
-        Ok(j) => j,
-        Err(_) => return (StatusCode::BAD_REQUEST, "expected JSON body { \"text\": \"...\" }").into_response(),
+    let Ok(Json(req)) = body else {
+        return (
+            StatusCode::BAD_REQUEST,
+            "expected JSON body { \"text\": \"...\" }",
+        )
+            .into_response();
     };
     let resp: RedactResponse = state.engine.redact(&req.text);
     (StatusCode::OK, Json(resp)).into_response()

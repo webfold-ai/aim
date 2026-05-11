@@ -1,9 +1,9 @@
 //! Pass 2 — contextual NER via a GLiNER-PII ONNX model, through the `gline-rs` engine
 //! (crate `gline-rs`; the library is imported as `gliner`).
 //!
-//! GLiNER is a zero-shot NER model: you give it the text plus a list of entity *labels* to look
+//! `GLiNER` is a zero-shot NER model: you give it the text plus a list of entity *labels* to look
 //! for and it returns spans. We feed it a fixed PII label set (PERSON, ADDRESS, ORGANIZATION,
-//! DATE_OF_BIRTH, …) — the contextual things regex/checksum can't catch — and score the hits at
+//! `DATE_OF_BIRTH`, …) — the contextual things regex/checksum can't catch — and score the hits at
 //! ~0.6 so the deterministic pass wins on overlap.
 //!
 //! API CAVEAT — `gline-rs` is young and its public surface has moved across releases. As of
@@ -26,11 +26,9 @@
 //! Build without the `ner` feature for a regex/checksum-only crate (no ONNX runtime, no model
 //! download): `cargo build -p pii-core --no-default-features`.
 
-use anyhow::Result;
-
 use crate::merge::Span;
 
-/// PII entity labels to ask GLiNER for. Lower-cased natural-language labels work best with GLiNER;
+/// PII entity labels to ask `GLiNER` for. Lower-cased natural-language labels work best with `GLiNER`;
 /// the matching upper-snake-case `entity_type` emitted in findings is in [`normalize_entity`].
 /// Deliberately *excludes* the things the regex/checksum pass already nails (email, phone, IP,
 /// credit card, TFN, ABN, Medicare) to avoid double-detecting them with a weaker score.
@@ -80,12 +78,15 @@ impl NerConfig {
         if let Ok(m) = std::env::var("PII_MODEL_ID") {
             let m = m.trim();
             if !m.is_empty() {
-                c.model_id = m.to_owned();
+                m.clone_into(&mut c.model_id);
             }
         }
         if let Ok(l) = std::env::var("PII_LABELS") {
-            let labels: Vec<String> =
-                l.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
+            let labels: Vec<String> = l
+                .split(',')
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .collect();
             if !labels.is_empty() {
                 c.labels = labels;
             }
@@ -94,7 +95,7 @@ impl NerConfig {
     }
 }
 
-/// Map a GLiNER label (or class string) onto the upper-snake-case `entity_type` the contract uses.
+/// Map a `GLiNER` label (or class string) onto the upper-snake-case `entity_type` the contract uses.
 #[must_use]
 pub fn normalize_entity(label: &str) -> String {
     match label.trim().to_ascii_lowercase().as_str() {
@@ -103,9 +104,10 @@ pub fn normalize_entity(label: &str) -> String {
         "organization" | "organisation" | "org" | "company" => "ORGANIZATION".to_owned(),
         "date of birth" | "dob" | "birthdate" | "birth date" => "DATE_OF_BIRTH".to_owned(),
         "passport number" | "passport" => "PASSPORT_NUMBER".to_owned(),
-        "driver licence number" | "driver license number" | "driver licence" | "drivers licence" => {
-            "DRIVER_LICENCE".to_owned()
-        }
+        "driver licence number"
+        | "driver license number"
+        | "driver licence"
+        | "drivers licence" => "DRIVER_LICENCE".to_owned(),
         "bank account number" | "bank account" | "iban" | "bsb" => "BANK_ACCOUNT".to_owned(),
         "username" | "user name" | "handle" => "USERNAME".to_owned(),
         "password" | "passphrase" => "PASSWORD".to_owned(),
@@ -125,7 +127,7 @@ mod backend {
     use gliner::model::{input::text::TextInput, params::Parameters, GLiNER};
     use orp::params::RuntimeParameters;
 
-    /// A loaded GLiNER model + the configured label set. Holds an ONNX session; build once at
+    /// A loaded `GLiNER` model + the configured label set. Holds an ONNX session; build once at
     /// startup and share (`Arc`) — `inference` is the cheap part, `new` is not.
     pub struct NerEngine {
         model: GLiNER<TokenMode>,
@@ -135,7 +137,7 @@ mod backend {
 
     impl NerEngine {
         /// Resolve `tokenizer.json` + `model.onnx` for `cfg.model_id` from the Hugging Face Hub
-        /// (cache dir / `HF_HOME` / `HF_TOKEN` per the `hf-hub` defaults), then build the GLiNER
+        /// (cache dir / `HF_HOME` / `HF_TOKEN` per the `hf-hub` defaults), then build the `GLiNER`
         /// model. Returns an error if download or model construction fails — the caller
         /// ([`crate::Engine::from_env`]) logs it and degrades to regex-only.
         pub fn load(cfg: &NerConfig) -> Result<Self> {
@@ -152,26 +154,35 @@ mod backend {
             let model = GLiNER::<TokenMode>::new(
                 Parameters::default(),
                 RuntimeParameters::default(),
-                tokenizer
-                    .to_str()
-                    .context("tokenizer path not UTF-8")?,
+                tokenizer.to_str().context("tokenizer path not UTF-8")?,
                 model_path.to_str().context("model path not UTF-8")?,
             )
-            .context("construct GLiNER model")?;
-            Ok(Self { model, labels: cfg.labels.clone(), score: cfg.score })
+            // gline-rs returns `Box<dyn Error + Send + Sync>`, which doesn't impl `Error` — so
+            // `anyhow::Context` doesn't apply; map it to an `anyhow::Error` carrying the message.
+            .map_err(|e| anyhow::anyhow!("construct GLiNER model: {e}"))?;
+            Ok(Self {
+                model,
+                labels: cfg.labels.clone(),
+                score: cfg.score,
+            })
         }
 
         /// Run inference over `text` and return one [`Span`] per detected entity, located by its
         /// text in the original string (byte offsets). We re-locate rather than trust the model's
-        /// own offsets, since GLiNER works over a tokenised/whitespace-normalised view of the text
+        /// own offsets, since `GLiNER` works over a tokenised/whitespace-normalised view of the text
         /// — `Span::offsets()` is available if you'd rather use it after validating the mapping.
         pub fn scan(&self, text: &str) -> Result<Vec<Span>> {
             if text.is_empty() || self.labels.is_empty() {
                 return Ok(Vec::new());
             }
             let label_refs: Vec<&str> = self.labels.iter().map(String::as_str).collect();
-            let input = TextInput::from_str(&[text], &label_refs).context("build GLiNER input")?;
-            let output = self.model.inference(input).context("GLiNER inference")?;
+            // gline-rs's `Result` is over `Box<dyn Error + Send + Sync>` (no `Error` impl) — map to anyhow.
+            let input = TextInput::from_str(&[text], &label_refs)
+                .map_err(|e| anyhow::anyhow!("build GLiNER input: {e}"))?;
+            let output = self
+                .model
+                .inference(input)
+                .map_err(|e| anyhow::anyhow!("GLiNER inference: {e}"))?;
             let mut out = Vec::new();
             for spans in output.spans {
                 for span in spans {
@@ -198,6 +209,9 @@ mod backend {
 pub use backend::NerEngine;
 
 // ── without the `ner` feature: a stub so the rest of the crate compiles unchanged ───────────
+
+#[cfg(not(feature = "ner"))]
+use anyhow::Result;
 
 /// Stub engine for `--no-default-features` builds (no `gline-rs`, no ONNX). [`NerEngine::load`]
 /// always errors; [`crate::Engine`] then runs regex/checksum only.

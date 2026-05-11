@@ -9,7 +9,7 @@
 //!     `PHONE_NUMBER` (AU), `CREDIT_CARD` (Luhn), `AU_TFN` (weighted mod-11), `AU_ABN`
 //!     (subtract-1 then weighted mod-89), `AU_MEDICARE` (weighted mod-10). score `1.0` (IPs `0.9`).
 //!  2. **Contextual NER** ([`ner`]) — a GLiNER-PII ONNX model via `gline-rs` (PERSON, ADDRESS,
-//!     ORGANIZATION, DATE_OF_BIRTH, …). score ≈ `0.6`. Env-gated and fail-soft: if the model can't
+//!     ORGANIZATION, `DATE_OF_BIRTH`, …). score ≈ `0.6`. Env-gated and fail-soft: if the model can't
 //!     be loaded the service keeps running on the regex/checksum pass alone.
 //!
 //! The catch-all entry point is [`redact`].
@@ -34,7 +34,10 @@ pub struct PassConfig {
 
 impl Default for PassConfig {
     fn default() -> Self {
-        Self { regex: true, ner: true }
+        Self {
+            regex: true,
+            ner: true,
+        }
     }
 }
 
@@ -92,7 +95,10 @@ impl Engine {
     #[must_use]
     pub fn redact(&self, text: &str) -> RedactResponse {
         if text.is_empty() {
-            return RedactResponse { redacted_text: String::new(), findings: Vec::new() };
+            return RedactResponse {
+                redacted_text: String::new(),
+                findings: Vec::new(),
+            };
         }
         let mut spans: Vec<Span> = Vec::new();
         if self.passes.regex {
@@ -102,7 +108,9 @@ impl Engine {
             if let Some(ner) = &self.ner {
                 match ner.scan(text) {
                     Ok(mut s) => spans.append(&mut s),
-                    Err(e) => tracing::warn!(error = %e, "NER pass failed; continuing with regex findings"),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "NER pass failed; continuing with regex findings");
+                    }
                 }
             }
         }
@@ -117,7 +125,10 @@ impl Engine {
                 score: s.score,
             })
             .collect();
-        RedactResponse { redacted_text, findings }
+        RedactResponse {
+            redacted_text,
+            findings,
+        }
     }
 }
 
@@ -131,7 +142,10 @@ pub fn redact(text: &str) -> RedactResponse {
 /// `true`/`false`/`1`/`0`/`yes`/`no` (case-insensitive) from env var `key`, else `default`.
 pub(crate) fn env_flag(key: &str, default: bool) -> bool {
     match std::env::var(key) {
-        Ok(v) => matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"),
+        Ok(v) => matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        ),
         Err(_) => default,
     }
 }

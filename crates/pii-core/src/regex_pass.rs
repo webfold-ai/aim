@@ -25,7 +25,10 @@ fn patterns() -> Option<&'static Patterns> {
     P.get_or_init(|| {
         Some(Patterns {
             email: Regex::new(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b").ok()?,
-            ipv4: Regex::new(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b").ok()?,
+            ipv4: Regex::new(
+                r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b",
+            )
+            .ok()?,
             // AU phone: +61 / 0 prefix, area/mobile digit, 8 more digits, spaces/dashes/() tolerated.
             phone: Regex::new(r"(?:\+?61[\s\-]?|0)\(?[2-578]\)?(?:[\s\-]?\d){8}\b").ok()?,
             // Candidate 13–19-digit runs (spaces/dashes) -> Luhn-checked below.
@@ -79,7 +82,10 @@ pub fn scan(text: &str) -> Vec<Span> {
 }
 
 fn to_digits(s: &str) -> Vec<u32> {
-    s.bytes().filter(u8::is_ascii_digit).map(|b| u32::from(b - b'0')).collect()
+    s.bytes()
+        .filter(u8::is_ascii_digit)
+        .map(|b| u32::from(b - b'0'))
+        .collect()
 }
 
 /// Luhn (mod-10) checksum.
@@ -106,11 +112,11 @@ pub fn luhn_ok(s: &str) -> bool {
 /// 9-digit Australian Tax File Number — weighted mod-11 (weights 1,4,3,7,5,8,6,9,10).
 #[must_use]
 pub fn tfn_ok(s: &str) -> bool {
+    const W: [u32; 9] = [1, 4, 3, 7, 5, 8, 6, 9, 10];
     let d = to_digits(s);
     if d.len() != 9 {
         return false;
     }
-    const W: [u32; 9] = [1, 4, 3, 7, 5, 8, 6, 9, 10];
     let sum: u32 = d.iter().zip(W).map(|(v, w)| v * w).sum();
     sum % 11 == 0
 }
@@ -119,12 +125,12 @@ pub fn tfn_ok(s: &str) -> bool {
 /// (weights 10,1,3,5,7,9,11,13,15,17,19).
 #[must_use]
 pub fn abn_ok(s: &str) -> bool {
+    const W: [u32; 11] = [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
     let mut d = to_digits(s);
     if d.len() != 11 {
         return false;
     }
     d[0] = d[0].wrapping_sub(1);
-    const W: [u32; 11] = [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
     let sum: u32 = d.iter().zip(W).map(|(v, w)| v.wrapping_mul(w)).sum();
     sum % 89 == 0
 }
@@ -133,11 +139,11 @@ pub fn abn_ok(s: &str) -> bool {
 /// (weights 1,3,7,9,1,3,7,9 on d[..8], sum % 10 == d[8]).
 #[must_use]
 pub fn medicare_ok(s: &str) -> bool {
+    const W: [u32; 8] = [1, 3, 7, 9, 1, 3, 7, 9];
     let d = to_digits(s);
     if d.len() < 10 {
         return false;
     }
-    const W: [u32; 8] = [1, 3, 7, 9, 1, 3, 7, 9];
     let sum: u32 = d[..8].iter().zip(W).map(|(v, w)| v * w).sum();
     sum % 10 == d[8]
 }
@@ -183,15 +189,19 @@ mod tests {
 
     #[test]
     fn medicare_checksum() {
-        // 2950140210 — 8 base digits 29501402, weighted sum %10 == 1 == d[8].
-        assert!(medicare_ok("2950140210"));
-        assert!(!medicare_ok("2950140200"));
+        // 2123456701 — base digits 21234567, weighted sum 170, 170 % 10 == 0 == d[8]; d[9]=1 is the
+        // issue number (not part of the checksum). Flipping the check digit breaks it.
+        assert!(medicare_ok("2123456701"));
+        assert!(!medicare_ok("2123456711"));
     }
 
     #[test]
     fn phone_detected() {
         let text = "call 0412 345 678 or +61 3 9123 4567";
-        let n = scan(text).iter().filter(|s| s.entity_type == "PHONE_NUMBER").count();
+        let n = scan(text)
+            .iter()
+            .filter(|s| s.entity_type == "PHONE_NUMBER")
+            .count();
         assert!(n >= 1);
     }
 }
