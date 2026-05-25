@@ -48,6 +48,12 @@ async fn main() -> anyhow::Result<()> {
     if std::env::args().any(|a| a == "--stdin") {
         return redact_stdin();
     }
+    // Recursive scanner: `pii-svc scan [PATH...]` walks files, reports PII/secret findings as
+    // `path:line  ENTITY_TYPE`, and exits non-zero if any credential is found (CI gate). The
+    // sovereign trufflehog/gitleaks replacement — same detectors as the redact API.
+    if std::env::args().nth(1).as_deref() == Some("scan") {
+        return run_scan(std::env::args().skip(2).filter(|a| !a.starts_with('-')).collect());
+    }
     let otel = init_telemetry();
 
     let port: u16 = match std::env::var("PII_SVC_PORT") {
@@ -159,6 +165,69 @@ fn redact_stdin() -> anyhow::Result<()> {
     out.write_all(resp.redacted_text.as_bytes())
         .context("write stdout")?;
     Ok(())
+}
+
+/// `pii-svc scan [PATH...]` — walk the paths (default `.`), redact-scan each UTF-8 file via
+/// [`Engine::from_env`], print `path:line  ENTITY_TYPE [SECRET]` per finding + a summary to stderr.
+/// Exits `1` if any credential (`API_KEY`/`PRIVATE_KEY`/`JWT`/`SECRET`) is found — the CI gate.
+fn run_scan(mut paths: Vec<String>) -> anyhow::Result<()> {
+    use std::collections::BTreeMap;
+    if paths.is_empty() {
+        paths.push(".".to_owned());
+    }
+    let engine = Engine::from_env();
+    let mut files = Vec::new();
+    for p in &paths {
+        collect_files(std::path::Path::new(p), &mut files);
+    }
+    const SECRET_TYPES: &[&str] = &["API_KEY", "PRIVATE_KEY", "JWT", "SECRET"];
+    let (mut total, mut secret_hits) = (0usize, 0usize);
+    let mut by_type: BTreeMap<String, usize> = BTreeMap::new();
+    for f in &files {
+        let Ok(bytes) = std::fs::read(f) else { continue };
+        let Ok(text) = String::from_utf8(bytes) else { continue }; // skip binary
+        let resp = engine.redact(&text);
+        for fd in &resp.findings {
+            let line = text.get(..fd.start).map_or(1, |s| s.bytes().filter(|&b| b == b'\n').count() + 1);
+            let is_secret = SECRET_TYPES.contains(&fd.entity_type.as_str());
+            secret_hits += usize::from(is_secret);
+            total += 1;
+            *by_type.entry(fd.entity_type.clone()).or_default() += 1;
+            println!(
+                "{}:{}  {}{}",
+                f.display(),
+                line,
+                fd.entity_type,
+                if is_secret { "  [SECRET]" } else { "" }
+            );
+        }
+    }
+    eprintln!("scanned {} files — {total} findings {by_type:?}", files.len());
+    if secret_hits > 0 {
+        eprintln!("FAIL: {secret_hits} credential finding(s)");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// Recursively collect scannable files, skipping VCS/build/dep noise and files > 5 MB.
+fn collect_files(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    const SKIP: &[&str] = &[
+        ".git", "target", "node_modules", ".venv", "venv", "dist", "build", ".next", "__pycache__",
+    ];
+    if p.is_dir() {
+        let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if SKIP.contains(&name) {
+            return;
+        }
+        if let Ok(rd) = std::fs::read_dir(p) {
+            for e in rd.flatten() {
+                collect_files(&e.path(), out);
+            }
+        }
+    } else if p.is_file() && p.metadata().is_ok_and(|m| m.len() <= 5_000_000) {
+        out.push(p.to_path_buf());
+    }
 }
 
 async fn healthz() -> &'static str {
