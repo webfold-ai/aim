@@ -42,6 +42,12 @@ struct AppState {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // One-shot batch mode: `pii-svc --stdin` reads stdin, redacts, writes redacted text to stdout
+    // and a per-entity-type finding summary to stderr. Honors the same env (PII_NER, PII_IDENTITY_FILE,
+    // …) as the server. Useful for corpus/self-data redaction without an HTTP round-trip.
+    if std::env::args().any(|a| a == "--stdin") {
+        return redact_stdin();
+    }
     let otel = init_telemetry();
 
     let port: u16 = match std::env::var("PII_SVC_PORT") {
@@ -131,6 +137,28 @@ fn init_telemetry() -> Option<opentelemetry_sdk::trace::TracerProvider> {
         .with(otel_layer)
         .init();
     provider
+}
+
+/// `pii-svc --stdin`: read all of stdin, redact via [`Engine::from_env`], print `redacted_text` to
+/// stdout and a `{entity_type: count}` summary to stderr. Exit non-zero only on I/O failure.
+fn redact_stdin() -> anyhow::Result<()> {
+    use std::collections::BTreeMap;
+    use std::io::{Read as _, Write as _};
+    let engine = Engine::from_env();
+    let mut text = String::new();
+    std::io::stdin()
+        .read_to_string(&mut text)
+        .context("read stdin")?;
+    let resp = engine.redact(&text);
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for f in &resp.findings {
+        *counts.entry(f.entity_type.clone()).or_default() += 1;
+    }
+    eprintln!("pii-svc redaction findings: {counts:?}");
+    let mut out = std::io::stdout().lock();
+    out.write_all(resp.redacted_text.as_bytes())
+        .context("write stdout")?;
+    Ok(())
 }
 
 async fn healthz() -> &'static str {
