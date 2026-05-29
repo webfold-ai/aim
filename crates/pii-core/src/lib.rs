@@ -4,21 +4,29 @@
 //! drop-in self-hosted backend: given `text`, return `redacted_text` (each detected span replaced
 //! by `[ENTITY_TYPE]`) plus `findings` with byte offsets into the *original* text.
 //!
-//! Two detection passes, then [`merge::merge_spans`] (overlaps → longer span wins):
+//! Detection passes, then [`merge::merge_spans`] (overlaps → longer span wins):
 //!  1. **Deterministic regex + checksum** ([`regex_pass`]) — `EMAIL_ADDRESS`, `IP_ADDRESS`,
 //!     `PHONE_NUMBER` (AU), `CREDIT_CARD` (Luhn), `AU_TFN` (weighted mod-11), `AU_ABN`
 //!     (subtract-1 then weighted mod-89), `AU_MEDICARE` (weighted mod-10). score `1.0` (IPs `0.9`).
-//!  2. **Contextual NER** ([`ner`]) — a GLiNER-PII ONNX model via `gline-rs` (PERSON, ADDRESS,
+//!     Plus [`secrets`] — `PRIVATE_KEY` (PEM), `API_KEY` (provider prefixes), `JWT`, and
+//!     `SECRET` (`keyword=VALUE` credential assignments). score `1.0`.
+//!  2. **Identity denylist** ([`identity`]) — operator-supplied literal names/handles
+//!     (`PII_IDENTITY_FILE` / `PII_IDENTITY_TERMS`) → `PERSON`/`USERNAME`/`HOST`. score `1.0`.
+//!     Empty by default (the service stays generic).
+//!  3. **Contextual NER** ([`ner`]) — a GLiNER-PII ONNX model via `gline-rs` (PERSON, ADDRESS,
 //!     ORGANIZATION, `DATE_OF_BIRTH`, …). score ≈ `0.6`. Env-gated and fail-soft: if the model can't
-//!     be loaded the service keeps running on the regex/checksum pass alone.
+//!     be loaded the service keeps running on the deterministic passes alone.
 //!
 //! The catch-all entry point is [`redact`].
 
+pub mod identity;
 pub mod merge;
 pub mod ner;
 pub mod regex_pass;
+pub mod secrets;
 pub mod types;
 
+pub use identity::IdentityList;
 pub use merge::{apply, merge_spans, Span};
 pub use ner::{NerConfig, NerEngine};
 pub use types::{Finding, RedactRequest, RedactResponse};
@@ -30,6 +38,8 @@ pub struct PassConfig {
     pub regex: bool,
     /// Run the contextual NER pass (if an engine is loaded). Default `true`.
     pub ner: bool,
+    /// Run the deterministic identity-denylist pass (if a list is loaded). Default `true`.
+    pub identity: bool,
 }
 
 impl Default for PassConfig {
@@ -37,6 +47,7 @@ impl Default for PassConfig {
         Self {
             regex: true,
             ner: true,
+            identity: true,
         }
     }
 }
@@ -48,13 +59,18 @@ impl Default for PassConfig {
 pub struct Engine {
     passes: PassConfig,
     ner: Option<NerEngine>,
+    identity: Option<IdentityList>,
 }
 
 impl Engine {
-    /// Build from `PassConfig` + an already-loaded NER engine (or `None`).
+    /// Build from `PassConfig` + an already-loaded NER engine (or `None`) + identity denylist.
     #[must_use]
-    pub fn new(passes: PassConfig, ner: Option<NerEngine>) -> Self {
-        Self { passes, ner }
+    pub fn new(passes: PassConfig, ner: Option<NerEngine>, identity: Option<IdentityList>) -> Self {
+        Self {
+            passes,
+            ner,
+            identity,
+        }
     }
 
     /// Read `PII_REGEX` (default `true`) and `PII_NER` (default `true`); if the NER pass is on,
@@ -65,6 +81,21 @@ impl Engine {
         let passes = PassConfig {
             regex: env_flag("PII_REGEX", true),
             ner: env_flag("PII_NER", true),
+            identity: env_flag("PII_IDENTITY", true),
+        };
+        let identity = if passes.identity {
+            match IdentityList::from_env() {
+                Some(l) => {
+                    tracing::info!(groups = l.group_count(), "PII identity-denylist pass enabled");
+                    Some(l)
+                }
+                None => {
+                    tracing::info!("PII identity-denylist pass idle — no terms configured (PII_IDENTITY_FILE / PII_IDENTITY_TERMS)");
+                    None
+                }
+            }
+        } else {
+            None
         };
         let ner = if passes.ner {
             match NerEngine::load(&NerConfig::from_env()) {
@@ -81,7 +112,11 @@ impl Engine {
             tracing::info!("PII NER pass disabled by PII_NER");
             None
         };
-        Self { passes, ner }
+        Self {
+            passes,
+            ner,
+            identity,
+        }
     }
 
     /// `true` if the contextual NER pass is active (configured on *and* a model is loaded).
@@ -103,6 +138,12 @@ impl Engine {
         let mut spans: Vec<Span> = Vec::new();
         if self.passes.regex {
             spans.extend(regex_pass::scan(text));
+            spans.extend(secrets::scan(text)); // credentials: API keys, PEM keys, JWTs, keyword=VALUE
+        }
+        if self.passes.identity {
+            if let Some(idl) = &self.identity {
+                spans.extend(idl.scan(text));
+            }
         }
         if self.passes.ner {
             if let Some(ner) = &self.ner {
