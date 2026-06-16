@@ -27,11 +27,14 @@ default = []
 postgres = ["aim-broker/postgres"]
 # SpiceDB-backed may_act enforcement (Phase 4).
 spicedb = ["aim-broker/spicedb"]
+# Operator console — mounts aim-webui's /admin/* routes.
+webui = ["dep:aim-webui"]
 
 [dependencies]
 aim-core = { workspace = true }
 aim-issuer = { workspace = true }
 aim-broker = { workspace = true }
+aim-webui = { workspace = true, optional = true }
 
 axum = { workspace = true }
 tokio = { workspace = true }

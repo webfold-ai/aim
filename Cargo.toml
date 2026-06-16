@@ -5,6 +5,8 @@ members = [
     "crates/aim-issuer",
     "crates/aim-broker",
     "crates/aim-server",
+    "crates/aim-client",
+    "crates/aim-webui",
 ]
 exclude = [
     # Upstream subtree — read-only reference, not built as part of AIM.
@@ -97,3 +99,5 @@ wiremock = "0.6"
 aim-core = { path = "crates/aim-core" }
 aim-issuer = { path = "crates/aim-issuer" }
 aim-broker = { path = "crates/aim-broker" }
+aim-client = { path = "crates/aim-client" }
+aim-webui = { path = "crates/aim-webui" }

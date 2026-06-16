@@ -1,0 +1,46 @@
+name: Semgrep
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "13 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: semgrep scan
+    runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      security-events: write
+    container:
+      # semgrep/semgrep:1.166.0 (linux/amd64). Bump the tag *and* the
+      # digest together; Dependabot's `docker` ecosystem covers this.
+      image: semgrep/semgrep@sha256:cb4a443d44e794bd0e088adc998c8edb450e7418d88dec8ff86888f52f27bbe3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      # `upstream/zeroid/` is excluded via .semgrepignore (Go reference;
+      # not part of AIM's build).
+      - name: Semgrep scan
+        run: |
+          semgrep scan \
+            --sarif --output=semgrep.sarif \
+            --config=p/default \
+            --config=p/rust \
+            --config=p/dockerfile \
+            --config=p/github-actions \
+            --config=p/secrets \
+            --error \
+            --metrics=off
+
+      - uses: github/codeql-action/upload-sarif@dd903d2e4f5405488e5ef1422510ee31c8b32357 # v3.27.5
+        if: always()
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
