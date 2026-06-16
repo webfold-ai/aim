@@ -1,23 +1,20 @@
-//! JWT claim shapes for AIM-issued tokens.
-//!
-//! Mirrors the wire contract pinned in `wire-zeroid.md` (in
-//! `sanguinehost/ferrousgate/docs/specs/`).
+//! JWT claim shapes for AIM-issued tokens (RFC 7519 + RFC 8693).
 
 use crate::errors::CoreError;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
-/// Maximum issued-token TTL per iter-17 §15. AIM-issued tokens MUST
-/// have `exp - iat <= MAX_TOKEN_TTL_SECONDS`.
+/// Maximum issued-token TTL. AIM-issued tokens MUST have
+/// `exp - iat <= MAX_TOKEN_TTL_SECONDS`.
 pub const MAX_TOKEN_TTL_SECONDS: u64 = 300;
 
 
-/// Realm taxonomy from ferrousgate iter-13's `gateway-classify::Realm`.
+/// Realm taxonomy: the three identity classes AIM brokers between.
 ///
 /// AIM derives realm from the issuer URL of incoming tokens, not from
-/// a self-asserted claim — adding a `realm` claim to a token is
-/// forbidden per wire-zeroid §JWT-shape.
+/// a self-asserted claim — a `realm` claim in a token is forbidden
+/// and ignored.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub enum Realm {
@@ -51,10 +48,10 @@ pub struct DelegationStep {
 
 /// Strongly-typed JWT claim set for AIM-issued tokens.
 ///
-/// Per wire-zeroid §standard-claims:
+/// Standard claims:
 /// - `iss` — issuer URL (matches OIDC discovery exactly)
 /// - `sub` — SPIFFE URI for agent realm; `customer:<id>` / `operator:<id>` for human realms
-/// - `aud` — non-empty array (mandatory per iter-17a §rec-1)
+/// - `aud` — non-empty array (mandatory)
 /// - `exp` — `iat + ≤ 300` seconds for AIM-issued tokens
 /// - `jti` — `UUIDv4` / v7 for replay defence + audit cross-reference
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,8 +73,7 @@ pub struct Claims {
 }
 
 /// RFC 8693 §4.1.5 `act` chain. Nested objects, outermost = current
-/// actor, deepest = oldest. Flat-list inputs are non-conformant per
-/// wire-zeroid §3.
+/// actor, deepest = oldest. Flat-list inputs are non-conformant.
 ///
 /// Construction is via `ActChain::push_actor()`, which nests inward.
 /// Parsing rejects flat arrays.
@@ -104,8 +100,8 @@ impl Claims {
     /// auto-generated `jti`/`iat`.
     ///
     /// # Errors
-    /// - `CoreError::Claim("aud must be non-empty")` per iter-17a §rec-1
-    /// - `CoreError::Claim("ttl exceeds 300s")` per iter-17 §15
+    /// - `CoreError::Claim("aud must be non-empty")`
+    /// - `CoreError::Claim("ttl exceeds 300s")`
     /// - `CoreError::Claim("iss must not be empty")`
     /// - `CoreError::Claim("sub must not be empty")`
     pub fn new(
@@ -277,7 +273,7 @@ impl ActChain {
     }
 
     /// Compute the chain depth. A leaf `act` (no nested `act`) is
-    /// depth 1. The depth cap default is 3 per iter-17 §7.
+    /// depth 1. The depth cap default is 3.
     #[must_use]
     pub fn depth(&self) -> usize {
         match &self.act {
@@ -367,11 +363,11 @@ mod tests {
     #[test]
     fn walk_propagates_iss() {
         let c = ActChain::leaf_with_iss("a", "https://aim.example")
-            .push_actor("b", Some("https://logto.example".into()));
+            .push_actor("b", Some("https://customer-idp.example".into()));
         let walked: Vec<(&str, Option<&str>)> = c.walk().collect();
         assert_eq!(walked.len(), 2);
         assert_eq!(walked[0].0, "b");
-        assert_eq!(walked[0].1, Some("https://logto.example"));
+        assert_eq!(walked[0].1, Some("https://customer-idp.example"));
         assert_eq!(walked[1].0, "a");
         assert_eq!(walked[1].1, Some("https://aim.example"));
     }

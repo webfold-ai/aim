@@ -1,6 +1,5 @@
 //! `aim-broker` — RFC 8693 token-exchange grant.
 //!
-//! Implements iter-17 (`sanguinehost/ferrousgate/docs/specs/iter-17-twn-aim-token-exchange.md`).
 //! See `docs/ARCHITECTURE.md` § `aim-broker` for the request flow and
 //! `docs/ROADMAP.md` § Phase 3.
 
@@ -28,17 +27,17 @@ use std::time::Duration;
 use thiserror::Error;
 use tracing::info;
 
-/// The only `requested_token_type` AIM honours (iter-17 §11 / §rec-10).
+/// The only `requested_token_type` AIM honours.
 pub const JWT_TOKEN_TYPE: &str = "urn:ietf:params:oauth:token-type:jwt";
 /// RFC 8693 token-exchange grant type.
 pub const TOKEN_EXCHANGE_GRANT: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
-/// Default delegation-depth cap (iter-17 §7 / §rec-6).
+/// Default delegation-depth cap.
 pub const DEFAULT_MAX_DEPTH: usize = 3;
-/// Idempotency cache TTL (iter-17 §3 / §rec-4: ≥ 24h).
+/// Idempotency cache TTL (≥ 24h).
 pub const IDEMPOTENCY_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-/// Replay-defence window for actor-token `jti` (iter-17 §10).
+/// Replay-defence window for actor-token `jti`.
 pub const ACTOR_JTI_TTL: Duration = Duration::from_secs(5 * 60);
-/// Composite-token lifetime (iter-17 §15: `exp - iat ≤ 300`).
+/// Composite-token lifetime (`exp - iat ≤ 300`).
 pub const COMPOSITE_TTL: Duration = Duration::from_secs(aim_core::MAX_TOKEN_TTL_SECONDS);
 
 // ───────────────────────────── errors ──────────────────────────────
@@ -48,42 +47,41 @@ pub enum BrokerError {
     /// Wrong `grant_type` (RFC 8693 §2.1).
     #[error("invalid_request: unsupported grant_type")]
     UnsupportedGrantType,
-    /// `audience` parameter absent or empty (iter-17 §2 / §rec-1).
+    /// `audience` parameter absent or empty.
     #[error("invalid_target: audience required")]
     AudienceRequired,
-    /// `Idempotency-Key` header absent (iter-17 §3 / §rec-4).
+    /// `Idempotency-Key` header absent.
     #[error("invalid_request: idempotency-key required")]
     IdempotencyKeyRequired,
-    /// Cross-realm exchange denied (iter-17 §6 / §rec-5).
+    /// Cross-realm exchange denied.
     #[error("invalid_target: cross-realm exchange denied ({subject_realm:?} → {audience_realm:?})")]
     CrossRealm {
         subject_realm: Realm,
         audience_realm: Realm,
     },
-    /// Depth cap exceeded (iter-17 §7 / §rec-6).
+    /// Depth cap exceeded.
     #[error("invalid_request: delegation_depth would be {got}, exceeds max={max}")]
     DepthExceeded { got: usize, max: usize },
-    /// `actor_token` absent for an agent-realm audience (iter-17 §9 / §rec-8).
+    /// `actor_token` absent for an agent-realm audience.
     #[error("invalid_request: actor_token required for agent-realm audience")]
     ActorTokenRequired,
     /// `actor_token` is present but not an agent-realm token, or its
-    /// `sub` is not a SPIFFE URI, or its TTL/jti are malformed
-    /// (iter-17 §10 / §rec-9).
+    /// `sub` is not a SPIFFE URI, or its TTL/jti are malformed.
     #[error("invalid_grant: actor_token: {0}")]
     ActorToken(String),
-    /// Replay of an `actor_token` `jti` within the window (iter-17 §10).
+    /// Replay of an `actor_token` `jti` within the window.
     #[error("invalid_grant: actor_token replayed")]
     ActorReplay,
     /// `subject_token` failed verification.
     #[error("invalid_grant: subject_token: {0}")]
     SubjectToken(String),
-    /// `requested_token_type` other than `urn:...:jwt` (iter-17 §11 / §rec-10).
+    /// `requested_token_type` other than `urn:...:jwt`.
     #[error("invalid_request: requested_token_type unsupported (only urn:ietf:params:oauth:token-type:jwt)")]
     UnsupportedRequestedTokenType,
-    /// `SpiceDB` `may_act_as` denied (iter-17 §12).
+    /// `SpiceDB` `may_act_as` denied.
     #[error("invalid_grant: may_act denied")]
     MayActDenied,
-    /// `may_act` policy backend unreachable (iter-17 §12 →
+    /// `may_act` policy backend unreachable (maps to
     /// `temporarily_unavailable`, NOT `invalid_grant`).
     #[error("temporarily_unavailable: may_act check: {0}")]
     MayActUnavailable(String),
@@ -143,7 +141,7 @@ pub struct ExchangeRequest {
     pub actor_token: Option<String>,
     #[serde(default)]
     pub actor_token_type: Option<String>,
-    /// One or more audience identifiers. Required, non-empty (iter-17 §2).
+    /// One or more audience identifiers. Required, non-empty.
     pub audience: Vec<String>,
     #[serde(default)]
     pub resource: Option<String>,
@@ -172,7 +170,7 @@ pub struct BrokerConfig {
     /// Audience URL → the realm it represents. An audience NOT in this
     /// map is treated as a generic resource (no cross-realm
     /// restriction). Map entries for operator/customer surfaces gate
-    /// the cross-realm rule (iter-17 §6).
+    /// the cross-realm rule.
     pub audience_realms: HashMap<String, Realm>,
     /// Delegation-depth cap. Defaults to [`DEFAULT_MAX_DEPTH`].
     pub max_depth: usize,
@@ -263,14 +261,14 @@ impl Broker {
             }
         }
 
-        // ── 2. requested_token_type (iter-17 §11) ───────────────────
+        // ── 2. requested_token_type ───────────────────
         if let Some(rtt) = &req.requested_token_type {
             if rtt != JWT_TOKEN_TYPE {
                 return Err(BrokerError::UnsupportedRequestedTokenType);
             }
         }
 
-        // ── 3. audience required + non-empty (iter-17 §2) ───────────
+        // ── 3. audience required + non-empty ───────────
         if req.audience.is_empty() {
             return Err(BrokerError::AudienceRequired);
         }
@@ -278,7 +276,7 @@ impl Broker {
         // ── 4. verify subject_token ─────────────────────────────────
         let subject = self.verifier.verify(&req.subject_token).await?;
 
-        // ── 5. depth cap (iter-17 §7) ───────────────────────────────
+        // ── 5. depth cap ───────────────────────────────
         let prospective_depth = subject.delegation_depth() + 1; // +1 for the actor we add
         if prospective_depth > self.config.max_depth {
             return Err(BrokerError::DepthExceeded {
@@ -323,7 +321,7 @@ impl Broker {
             }
         }
 
-        // ── 7. actor_token (iter-17 §9, §10) ────────────────────────
+        // ── 7. actor_token ────────────────────────
         // Required when the audience maps to the Agent realm.
         let needs_actor = matches!(audience_realm, Some(Realm::Agent));
         let actor = match (&req.actor_token, needs_actor) {
@@ -346,7 +344,7 @@ impl Broker {
                 if !resolved.id.starts_with("spiffe://") {
                     return Err(BrokerError::ActorToken("sub is not a spiffe:// URI".into()));
                 }
-                // TTL ≤ 300s (iter-17 §10).
+                // TTL ≤ 300s.
                 if resolved.exp.saturating_sub(resolved.iat) > aim_core::MAX_TOKEN_TTL_SECONDS {
                     return Err(BrokerError::ActorToken("ttl exceeds 300s".into()));
                 }
@@ -372,7 +370,7 @@ impl Broker {
             }
         };
 
-        // ── 8. may_act check (iter-17 §12) ──────────────────────────
+        // ── 8. may_act check ──────────────────────────
         // The "actor identity" for the policy check: if an actor_token
         // was presented, its sub; otherwise the subject acts on its
         // own behalf (rare — only for non-agent audiences) and the
@@ -388,7 +386,7 @@ impl Broker {
             Err(MayActError::Unavailable(m)) => return Err(BrokerError::MayActUnavailable(m)),
         }
 
-        // ── 9. scope attenuation (iter-17 §13) ──────────────────────
+        // ── 9. scope attenuation ──────────────────────
         let issued_scope = attenuate_scope(req.scope.as_deref(), subject.scope.as_deref());
 
         // ── 10. build the composite token ───────────────────────────
@@ -464,7 +462,7 @@ impl Broker {
 
     /// Verify a token (any trusted issuer) and confirm `expected_audience`
     /// is present in its `aud`. Powers the `POST /verify` convenience
-    /// endpoint (`wire-zeroid.md` §HTTP-routes). Does NOT mint anything;
+    /// endpoint (the AIM `/verify` contract). Does NOT mint anything;
     /// purely a read.
     ///
     /// # Errors
@@ -512,7 +510,7 @@ fn effective_subject_realm(subject: &ResolvedToken) -> Realm {
 
 /// Attenuate `requested` to a subset of `subject`. Returns the
 /// intersection as a space-delimited string, or `None` if the result
-/// is empty / both inputs are absent. Per RFC 8693 §5.3 + iter-17 §13:
+/// is empty / both inputs are absent. Per RFC 8693 §5.3:
 /// the issued scope MUST be a subset of the subject's; the broker MUST
 /// NOT broaden scope; unauthorized requested values are dropped
 /// silently.

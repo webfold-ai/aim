@@ -11,10 +11,10 @@
 //!
 //! The realm is **derived from the `iss` URL** via the operator-
 //! controlled `(issuer, realm)` map — never self-asserted by the
-//! token (see `wire-zeroid.md` §realm-classification). This is what
-//! lets AIM stay vendor-agnostic about which product fills each
-//! human-IdP slot: the token wire contract is JWKS-backed ES256 /
-//! RS256 / EdDSA with a stable `sub` and non-empty `aud`.
+//! token. This is what lets AIM stay vendor-agnostic about which
+//! product fills each human-IdP slot: the token wire contract is
+//! JWKS-backed ES256 / RS256 / EdDSA with a stable `sub` and
+//! non-empty `aud`.
 //!
 //! Verification resolves a token to a [`ResolvedToken`] carrying the
 //! `sub`, the resolved [`Realm`], the parsed `act` chain, and the
@@ -25,14 +25,13 @@
 //! cap, `may_act`, request-level `audience`) — those belong to the
 //! exchange flow / the `/verify` endpoint in `lib.rs`.
 //!
-//! ## Relationship to `agent-identity-resolver`
+//! ## Consumer-side verification
 //!
-//! The ferrousgate-side `gateway-identity-resolver` crate (soon
-//! `sanguinehost/agent-identity-resolver`) does the same job on the
-//! *consumer* side. This is the broker's private copy — same realm
-//! taxonomy, same `iss`-derives-realm rule — kept self-contained so a
-//! clean AIM binary has no dependency on ferrousgate's crates. A
-//! future iter may unify the two behind a shared crate (deferred).
+//! A downstream gateway / resource server does the same job on the
+//! *consumer* side when it verifies an AIM-issued token. This module
+//! is the broker's private copy — same realm taxonomy, same
+//! `iss`-derives-realm rule — kept self-contained so a clean AIM
+//! binary has no dependency on any downstream consumer.
 
 use aim_core::{ActChain, Claims, DelegationStep, MayAct, Realm};
 use async_trait::async_trait;
@@ -43,7 +42,7 @@ use std::collections::HashMap;
 use thiserror::Error;
 
 /// Why a token failed verification. The variant names line up with the
-/// `error` codes in `wire-zeroid.md` §HTTP-routes (`POST /verify`).
+/// `error` codes returned by `POST /verify`.
 #[derive(Debug, Error)]
 pub enum VerifyError {
     /// Cryptographic signature check failed.
@@ -412,9 +411,9 @@ mod tests {
         // The realm reported is the one in the config matching the
         // token's iss, never anything self-asserted. (A `realm` claim
         // in the token, if present, would just be ignored.)
-        let (signer, verifier, _d) = rig("https://kanidm.example", Realm::Operator);
+        let (signer, verifier, _d) = rig("https://workforce-idp.example", Realm::Operator);
         let claims = Claims::new(
-            "https://kanidm.example",
+            "https://workforce-idp.example",
             "operator:alice",
             vec!["https://aim.example".into()],
             Duration::from_secs(60),

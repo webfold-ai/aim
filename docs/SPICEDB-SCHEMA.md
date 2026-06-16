@@ -134,7 +134,7 @@ The check returns `CONDITIONAL` if the context is missing, `HAS` if
 the predicate is satisfied, `NOT_HAS` otherwise. AIM does **not**
 currently use caveats in the `may_act_as` path — every check is
 unconditional — but the operator console's "schema preview" surface
-will accept caveats once iter-18 lands.
+will accept caveats once caveat support lands.
 
 ### 1.4 · Reserved words and naming
 
@@ -258,7 +258,7 @@ A few design choices worth calling out:
   act as customer X," prefer adding an `internal_service` agent and
   granting that one identity, then auditing its issuance.
 - **No caveats yet.** Time-of-day, IP, and request-tag caveats are
-  obvious next steps but are deferred to iter-18.
+  obvious next steps but are deferred to a later release.
 - **`twn/resource` is reserved.** The check AIM does today is
   resource-blind. The type is in the schema so introducing
   resource-scoped grants later doesn't force a backfill.
@@ -527,8 +527,8 @@ row is accidentally written. Cost: every `CheckPermission` is one
 hop deeper.
 
 For AIM's v0.1.x, the prefix-in-id shape is the recommended starting
-point. The tenant-namespace shape lands with the iter-15c work
-referenced in `ROADMAP.md`.
+point. The tenant-namespace shape lands with the tenant-scoped-schema
+work referenced in `ROADMAP.md`.
 
 ---
 
@@ -537,7 +537,7 @@ referenced in `ROADMAP.md`.
 | Symptom | Diagnosis | Fix |
 |---|---|---|
 | Every `may_act_as` check returns `FALSE` after deploy | Schema added a new required relation; no relationships written | Backfill rows (§6.5). Until you do, AIM returns `invalid_grant` for every exchange. |
-| `CheckPermission` returns `CONDITIONAL` | A caveat was added but the AIM call sends no context | AIM v0.1.x doesn't send caveat context. Drop the caveat or wait for iter-18. |
+| `CheckPermission` returns `CONDITIONAL` | A caveat was added but the AIM call sends no context | AIM v0.1.x doesn't send caveat context. Drop the caveat or wait for caveat support. |
 | `temporarily_unavailable` after a schema write | AIM cached the old schema's query plan; broker logs show "expected relation X" mismatch | Restart `aim-server` or wait for the schema-watch reconnect (≈ 30s). The schema's API version is the gate. |
 | `zed schema write` says "cannot drop relation X while relationships exist" | You tried a destructive schema change without first deleting rows | `zed relationship bulk-delete --resource-type … --relation …` then retry. |
 | Tests pass locally, fail in staging | Local SpiceDB is in-memory; staging is Postgres or CockroachDB. Some plans only show up under the persistent driver | Run the integration test against the staging driver in CI. |
@@ -552,8 +552,6 @@ referenced in `ROADMAP.md`.
   — the underlying model SpiceDB implements.
 - RFC 8693 §4.4 — `may_act` claim. AIM's `mayact` module:
   `crates/aim-broker/src/mayact.rs`.
-- ferrousgate iter-13b:
-  `sanguinehost/ferrousgate/docs/specs/iter-13b-spicedb-agent-schema.md`
-  — the design rationale for the `twn/*` namespace and the realm
-  taxonomy.
+- `docs/ARCHITECTURE.md` — where the `may_act` check sits in the
+  exchange flow, and the realm taxonomy the `twn/*` namespace encodes.
 - The `zed` CLI: <https://github.com/authzed/zed>.

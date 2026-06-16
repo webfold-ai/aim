@@ -1,16 +1,13 @@
 # AIM — Agent Identity Management
 
-**Sanguinehost's Non-Human Identity (NHI) provider + RFC 8693
-token-exchange broker.** Rust hard fork of
-[`highflame-ai/zeroid`](https://github.com/highflame-ai/zeroid).
+**A Non-Human Identity (NHI) provider + RFC 8693 token-exchange
+broker.**
 
-Issues `act`-chained ES256 JWTs with SPIFFE URI subjects, conforming
-to the emerging [IETF WIMSE](https://datatracker.ietf.org/wg/wimse/)
-workload-identity model. Targets the `Realm::Agent` taxonomy defined
-in
-[`ferrousgate` iter-13](https://github.com/sanguinehost/ferrousgate/blob/main/docs/specs/iter-13-identity-resolver.md)
-and consumes the RFC 8693 design from
-[`ferrousgate` iter-17a research](https://github.com/sanguinehost/ferrousgate/blob/main/docs/research/2026-05-09-rfc-8693-stripe-modeling.md).
+AIM issues `act`-chained ES256 JWTs with SPIFFE URI subjects,
+conforming to the emerging
+[IETF WIMSE](https://datatracker.ietf.org/wg/wimse/) workload-identity
+model, and brokers RFC 8693 token exchange across a customer /
+operator / agent realm taxonomy.
 
 ---
 
@@ -37,23 +34,22 @@ exclusively and brokers token exchange across all three.
            │                             │                           │
            ▼                             ▼                           ▼
                        ┌─────────────────────────────────┐
-                       │  ferrousgate (MCP gateway)      │
-                       │  - gateway-identity-resolver    │  (verifies AIM + peers via JWKS)
-                       │  - gateway-classify             │  (realm-aware ACL)
-                       │  - DelegatedSpiceDBClassifier   │  (walks the act chain)
+                       │  Downstream gateway / resource  │
+                       │  server                         │
+                       │  - verifies AIM + peers via JWKS│
+                       │  - realm-aware ACL              │
+                       │  - walks the act chain          │
                        └─────────────┬───────────────────┘
                                      │
                                      ▼
-                                MCP upstream
+                            protected upstream
 ```
 
 The "External OIDC IdP" and "Workforce IdP" boxes are placeholders
-for whatever conformant issuers your deployment trusts — e.g. an
-external customer IdP for the customer realm, an internal directory
-for the workforce, or both. AIM doesn't care which products fill
-those roles; it cares about the **wire contract**: a JWT signed with
-ES256/RS256/EdDSA whose `iss` resolves to a known JWKS, a stable
-`sub`, and a non-empty `aud`.
+for whatever conformant issuers your deployment trusts. AIM doesn't
+care which products fill those roles; it cares about the **wire
+contract**: a JWT signed with ES256/RS256/EdDSA whose `iss` resolves
+to a known JWKS, a stable `sub`, and a non-empty `aud`.
 
 AIM **does not** authenticate humans, manage passwords, do MFA
 enrolment, or issue refresh tokens. Those are problems for the human
@@ -93,58 +89,30 @@ See `docs/ARCHITECTURE.md` for the crate-by-crate breakdown,
 `docs/SPICEDB-SCHEMA.md` for the `may_act` schema design and
 operational workflow.
 
-## Hard-fork lineage
+## Standards
 
-Upstream:
-[`highflame-ai/zeroid`](https://github.com/highflame-ai/zeroid).
-Apache-2.0. The upstream provided:
+AIM implements / conforms to:
 
-- ES256 JWT issuance with SPIFFE URI subjects
-- `act`-chain composition per RFC 8693 §4.1
-- `delegation_depth` policy counter
-- JWKS serving + key rotation
-
-AIM extends with:
-
-- Audience enforcement (mandatory; reject when absent — iter-17a §rec-1)
-- `Idempotency-Key` header on token-exchange (iter-17a §rec-4)
-- Default-deny cross-realm exchange (iter-17a §rec-5; rejects a
-  customer-realm subject minting an operator-audience token)
-- Configurable depth cap (default 3 per iter-17a §rec-6)
-- `urn:ietf:params:oauth:token-type:jwt` as default `issued_token_type`
-  (iter-17a §rec-10)
-- SpiceDB-backed `may_act` enforcement (consumes the `twn-aim` schema
-  documented in `docs/SPICEDB-SCHEMA.md`)
-- Operator console (`aim-webui`) and typed Rust SDK (`aim-client`),
-  neither of which has an upstream counterpart.
+- **RFC 8693** — OAuth 2.0 Token Exchange (the broker grant + `act`
+  chain).
+- **RFC 7519** — JSON Web Token.
+- **RFC 7515 / 7518** — JWS + ES256.
+- **RFC 7517** — JWKS.
+- **RFC 7638** — JWK thumbprint (the `kid` derivation).
+- **RFC 8414** — OAuth 2.0 Authorization Server Metadata (discovery).
+- **SPIFFE** — the URI subject format.
+- **IETF WIMSE** — workload identity in multi-system environments
+  (tracking the working-group drafts).
 
 ## License
 
-Apache-2.0. Matches upstream.
+Apache-2.0. See `LICENSE` and `NOTICE.md`.
 
 ## Status
 
-**v0.1.0 cut in progress.** Rust port is feature-complete across
-Phases 1–5 (`docs/ROADMAP.md`). Release pipeline + supply-chain CI
-landed in PR #2; the Go upstream source was vendored as a `git
-subtree` during the porting work and removed once the port reached
-feature parity — see `NOTICE.md` for attribution and
-`docs/UPSTREAM-IMPORT.md` for the historical note.
-
-## Related repos
-
-- [`sanguinehost/ferrousgate`](https://github.com/sanguinehost/ferrousgate)
-  — the MCP gateway. Verifies AIM-issued tokens via
-  `gateway-identity-resolver`; enforces ACL via `gateway-classify` +
-  SpiceDB.
-- `sanguinehost/agent-identity-resolver` *(planned)* — extracted from
-  ferrousgate's `gateway-identity-resolver` crate once iter-13 lands.
-- `sanguinehost/agent-classify` *(planned)* — extracted from
-  ferrousgate's `gateway-classify`.
-- `sanguinehost/agent-memory` *(planned)* — extracted from
-  `gateway-memory` + `gateway-memory-backend`.
-- `sanguinehost/authzed-rs` *(planned)* — extracted from ferrousgate's
-  vendored SpiceDB client.
+**v0.1.0 cut in progress.** The workspace is feature-complete across
+the milestones in `docs/ROADMAP.md`; the release pipeline + supply-
+chain CI are in place.
 
 ## Development
 

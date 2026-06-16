@@ -29,24 +29,21 @@ If GitHub advisory disclosure is unavailable to you, email
 We aim to acknowledge within **2 business days** and provide a
 mitigation timeline within **7 business days**. AIM follows
 coordinated disclosure: please do not publish details before the fix
-ships and downstream consumers (`ferrousgate`, deploy environments)
-have had a reasonable window to upgrade.
+ships and downstream consumers have had a reasonable window to
+upgrade.
 
 ## Scope
 
 In scope:
 
 - The `aim-core`, `aim-issuer`, `aim-broker`, `aim-server`,
-  `aim-client` crates and the published Docker image.
+  `aim-client`, `aim-webui` crates and the published Docker image.
 - The HTTP surfaces documented in `docs/ARCHITECTURE.md` and the
   RFC 8693 broker behaviour.
 - Key custody, JWKS rotation, and the `act`-chain composition logic.
 
 Out of scope:
 
-- Issues in the Go upstream (`highflame-ai/zeroid`) — report those to
-  the upstream project. AIM is a Rust reimplementation; the upstream
-  source is not vendored in this repository.
 - Issues that require a privileged operator-realm caller behaving
   maliciously (operators are inside the trust boundary).
 - Theoretical timing attacks below the precision a network adversary

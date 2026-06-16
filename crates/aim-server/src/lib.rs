@@ -19,13 +19,12 @@
 //! ## Phase 2 caller authentication
 //!
 //! The issuance route reads `X-Caller-Realm` + `X-Caller-Id` headers
-//! and runs them through the [`aim_issuer::Attestor`]. **Phase 5
-//! replaces this with bearer-JWT verification via
-//! `agent-identity-resolver`.** Until then the route's safety rests on
-//! the deployment topology: it is mesh-only, so only operator
-//! workstations can reach it. The `X-Caller-*` headers carry no
-//! authority on a public network — which is why this route must never
-//! be publicly exposed.
+//! and runs them through the [`aim_issuer::Attestor`]. **A later
+//! release replaces this with bearer-JWT verification.** Until then
+//! the route's safety rests on the deployment topology: it is
+//! mesh-only, so only operator workstations can reach it. The
+//! `X-Caller-*` headers carry no authority on a public network —
+//! which is why this route must never be publicly exposed.
 
 #![cfg_attr(not(test), deny(unsafe_code))]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
@@ -466,7 +465,7 @@ struct VerifyBody {
     expected_audience: String,
 }
 
-/// The resolved `Principal` shape from `wire-zeroid.md` §HTTP-routes.
+/// The resolved `Principal` shape returned by `POST /verify`.
 /// `realm` serializes as the `PascalCase` variant name; each
 /// `delegation_chain` entry is `{principal_id, realm, issued_at_unix}`
 /// oldest → newest (the first entry is the top-level subject).
@@ -732,7 +731,7 @@ mod tests {
         });
         let resp = app
             .oneshot(
-                Request::post("/agents/spiffe:%2F%2Ftas.twn.network%2Fagent%2F01HXX/tokens")
+                Request::post("/agents/spiffe:%2F%2Fexample.org%2Fagent%2F01HXX/tokens")
                     .header("content-type", "application/json")
                     .header("x-caller-realm", "Operator")
                     .header("x-caller-id", "operator:alice")
@@ -757,7 +756,7 @@ mod tests {
         v.set_audience(&["https://gateway.example"]);
         v.set_issuer(&["https://aim.example"]);
         let decoded = decode::<Claims>(jwt, &dk, &v).unwrap();
-        assert_eq!(decoded.claims.sub, "spiffe://tas.twn.network/agent/01HXX");
+        assert_eq!(decoded.claims.sub, "spiffe://example.org/agent/01HXX");
         assert_eq!(decoded.claims.scope.as_deref(), Some("hosting.read"));
     }
 

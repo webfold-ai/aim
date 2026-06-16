@@ -469,7 +469,7 @@ impl ExchangeBuilder<'_> {
         self
     }
 
-    /// Idempotency-Key header (mandatory per iter-17a §rec-4).
+    /// Idempotency-Key header (mandatory).
     #[must_use]
     pub fn idempotency_key(mut self, key: impl Into<String>) -> Self {
         self.idempotency_key = Some(key.into());

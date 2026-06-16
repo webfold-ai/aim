@@ -85,7 +85,8 @@ Useful for the first 30 minutes; useless for security testing.
                                  │
                                  ▼
                   ┌──────────────────────────────────┐
-                  │  ferrousgate / your gateway      │
+                  │  Downstream gateway /            │
+                  │  resource server                 │
                   │  ─ verifies AIM tokens via JWKS  │
                   │  ─ enforces ACL via SpiceDB      │
                   └──────────────────────────────────┘
@@ -139,8 +140,8 @@ multi-region:
   downstream verifiers can pin a region; or a single global `iss`
   fronted by a routing layer if you want region transparency.
 
-The ROADMAP's iter-15c work covers the multi-tenant axis on top of
-this; multi-region is operationally cheap once iter-15c lands.
+The ROADMAP's tenant-scoped-schema work covers the multi-tenant axis
+on top of this; multi-region is operationally cheap once that lands.
 
 ---
 
@@ -271,8 +272,8 @@ exchange flow needs them.
 ## 4 · Downstream gateways / MCP integration
 
 AIM's tokens are designed to be verified **downstream**, not by AIM.
-The verifier — `ferrousgate`'s `gateway-identity-resolver` today,
-the future `sanguinehost/agent-identity-resolver` library — does:
+The verifier — your gateway, resource server, or a dedicated
+identity-resolver library — does:
 
 1. Fetch the issuer's JWKS (`https://aim.example/.well-known/jwks.json`).
 2. Validate the signature, `exp`, `nbf`, `aud`.
@@ -325,7 +326,7 @@ For audit / observability, the MCP server (or its sidecar) walks the
     "iat":  …,
     "jti":  …,
     "act":  {
-        "sub": "spiffe://tas.twn.network/agent/ops-bot-7",
+        "sub": "spiffe://example.org/agent/ops-bot-7",
         "iss": "https://aim.example"
     }
 }
@@ -362,8 +363,8 @@ identity, no acting-on-behalf.
 
 In production, the operator step is gated by an `Attestor`
 implementation: v0.1.x uses `StubAttestor` (accepts any
-operator-realm caller), iter-19 swaps in real hardware / WebAuthn
-attestation.
+operator-realm caller); a later release swaps in real hardware /
+WebAuthn attestation.
 
 ### Scenario B — Agent acting on behalf of a customer
 

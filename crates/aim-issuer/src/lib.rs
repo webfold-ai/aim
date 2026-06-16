@@ -2,7 +2,7 @@
 //!
 //! Mints agent identity (an agent token with no upstream subject) for
 //! two call sites:
-//! - Agent self-registration via attestation (hardware/WebAuthn — deferred to iter-19)
+//! - Agent self-registration via attestation (hardware/WebAuthn — deferred)
 //! - Operator-attested bootstrap for development
 //!
 //! ## Responsibility split
@@ -10,7 +10,7 @@
 //! - **Caller authorization** (is this caller allowed to mint agents?)
 //!   is the [`Attestor`]'s job. `aim-server` calls `attestor.attest()`
 //!   before `issuer.issue()`. v0.1.0 ships [`StubAttestor`] which
-//!   accepts any `Realm::Operator` caller; iter-19 adds real
+//!   accepts any `Realm::Operator` caller; a later release adds real
 //!   hardware/WebAuthn attestation chains.
 //! - **Request policy** (is this issuance request well-formed and
 //!   within limits?) is the [`AgentIssuer`]'s job: SPIFFE-shaped
@@ -36,8 +36,8 @@ use std::time::Duration;
 use thiserror::Error;
 use tracing::info;
 
-/// Default cap on issued-agent-token TTL. RFC 8693 §5.3 + iter-17a
-/// §rec-9 favour short-lived agent tokens; AIM's hard ceiling is
+/// Default cap on issued-agent-token TTL. RFC 8693 §5.3 favours
+/// short-lived agent tokens; AIM's hard ceiling is
 /// `aim_core::MAX_TOKEN_TTL_SECONDS` (300s). The issuer's default cap
 /// equals that ceiling; deployments may configure a lower one.
 pub const DEFAULT_MAX_TTL: Duration = Duration::from_secs(aim_core::MAX_TOKEN_TTL_SECONDS);
@@ -74,9 +74,10 @@ pub trait Attestor: Send + Sync {
 /// v0.1.0 placeholder attestor: accepts any `Realm::Operator` caller,
 /// rejects everything else.
 ///
-/// iter-19 replaces this with `AttestationVerifier` impls (TPM,
-/// `WebAuthn`, file-based) that chain OIDC attestation. Until then, the
-/// mesh-only deployment topology is the real boundary — only operator
+/// A later release replaces this with `AttestationVerifier` impls
+/// (TPM, `WebAuthn`, file-based) that chain OIDC attestation. Until
+/// then, the mesh-only deployment topology is the real boundary —
+/// only operator
 /// workstations can reach the issuance route.
 #[derive(Clone, Debug, Default)]
 pub struct StubAttestor;
@@ -105,9 +106,9 @@ pub enum IssueError {
 
 #[derive(Clone, Debug)]
 pub struct AgentIssueRequest {
-    /// MUST be a SPIFFE URI, e.g. `spiffe://tas.twn.network/agent/01HXX`.
+    /// MUST be a SPIFFE URI, e.g. `spiffe://example.org/agent/01HXX`.
     pub spiffe_id: String,
-    /// MUST be non-empty (iter-17a §rec-1).
+    /// MUST be non-empty.
     pub aud: Vec<String>,
     pub scope: Option<String>,
     /// Requested TTL; capped at the issuer's `max_ttl`.
@@ -321,7 +322,7 @@ mod tests {
         let (signer, pub_pem, _dir) = temp_signer_with_pub();
         let issuer = DefaultIssuer::new(signer, "https://aim.example");
         let resp = issuer
-            .issue(req("spiffe://tas.twn.network/agent/01HXX"))
+            .issue(req("spiffe://example.org/agent/01HXX"))
             .await
             .unwrap();
         assert_eq!(resp.jwt.split('.').count(), 3);
@@ -335,7 +336,7 @@ mod tests {
         v.set_audience(&["https://gateway.example"]);
         v.set_issuer(&["https://aim.example"]);
         let decoded = decode::<Claims>(&resp.jwt, &dk, &v).unwrap();
-        assert_eq!(decoded.claims.sub, "spiffe://tas.twn.network/agent/01HXX");
+        assert_eq!(decoded.claims.sub, "spiffe://example.org/agent/01HXX");
         assert_eq!(decoded.claims.scope.as_deref(), Some("hosting.read"));
         assert_eq!(decoded.claims.jti, resp.jti);
         assert_eq!(decoded.claims.exp, resp.expires_at_unix);

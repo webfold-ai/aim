@@ -1,17 +1,16 @@
-//! `may_act` enforcement (iter-17 §12).
+//! `may_act` enforcement (RFC 8693 §4.4).
 //!
 //! Before minting a composite token, the broker MUST verify the actor
-//! is permitted to act on behalf of the subject. iter-17 §12 wires
-//! this to `SpiceDB`'s `may_act_as` permission over the iter-13b agent
-//! schema (the schema is a deploy artifact — the recipe applies it;
-//! see `sanguinehost/agent-classify`'s `twn-aim-schema.zed`).
+//! is permitted to act on behalf of the subject. AIM wires this to
+//! `SpiceDB`'s `may_act_as` permission over the `twn-aim` schema (a
+//! deploy artifact applied out of band — see `docs/SPICEDB-SCHEMA.md`).
 //!
 //! - [`AllowAllMayActChecker`] — the no-op stub (default build). Use
 //!   it only in dev / when `SpiceDB` isn't deployed.
 //! - [`SpiceDbMayActChecker`] (feature `spicedb`) — the real checker;
 //!   a thin wrapper over `authzed_rs::SpiceDbClient`.
 //!
-//! Error mapping per iter-17 §12:
+//! Error mapping:
 //! - `SpiceDB` returns FALSE → [`MayActError::Denied`] → `invalid_grant`
 //! - `SpiceDB` unreachable / errors → [`MayActError::Unavailable`] →
 //!   `temporarily_unavailable` (NOT `invalid_grant` — operators must
@@ -22,16 +21,15 @@
 //!
 //! ## `SpiceDB` object-id convention
 //!
-//! Per iter-13b §8 the subject EUIDs are `twn/customer:<id>` /
-//! `twn/operator:<id>` / `twn/agent:<id>`. AIM derives `<id>` as:
+//! The subject EUIDs are `twn/customer:<id>` / `twn/operator:<id>` /
+//! `twn/agent:<id>`. AIM derives `<id>` as:
 //! - customer/operator: the part after the `customer:` / `operator:`
 //!   prefix (`customer:alice` → `alice`)
 //! - agent: the last path component of the SPIFFE URI
-//!   (`spiffe://tas.twn.network/agent/01HYY` → `01HYY`)
+//!   (`spiffe://example.org/agent/01HYY` → `01HYY`)
 //! - anonymous: `twn/customer:anonymous`
 //!
-//! The deploy recipe's bootstrap relationships MUST use the same
-//! convention.
+//! The schema's bootstrap relationships MUST use the same convention.
 
 use crate::verify::ResolvedToken;
 use async_trait::async_trait;
@@ -83,8 +81,9 @@ impl MayActChecker for AllowAllMayActChecker {
 }
 
 /// The `(object_type, object_id)` `SpiceDB` pair for a resolved
-/// principal, per the iter-13b §8 EUID convention. Only built when the
-/// `spicedb` feature is on (or under `test`, for the unit test).
+/// principal, per the EUID convention documented above. Only built
+/// when the `spicedb` feature is on (or under `test`, for the unit
+/// test).
 #[cfg(any(feature = "spicedb", test))]
 fn spicedb_principal(realm: aim_core::Realm, id: &str) -> (&'static str, String) {
     use aim_core::Realm;
@@ -108,13 +107,13 @@ fn spicedb_principal(realm: aim_core::Realm, id: &str) -> (&'static str, String)
 
 // ─────────────────────── SpiceDbMayActChecker ──────────────────────
 
-/// `may_act` enforcement backed by `SpiceDB` (iter-17 §12).
+/// `may_act` enforcement backed by `SpiceDB` (RFC 8693 §4.4).
 ///
 /// Checks `CheckPermission(twn/agent:<actor>, "may_act_as", twn/<subject-realm>:<subject>)`.
 /// The deployed schema must define `permission may_act_as` on
 /// `twn/agent` (e.g. `permission may_act_as = delegated_from + parent_agent->may_act_as`);
-/// see `sanguinehost/agent-classify`'s `twn-aim-schema.zed`. If the
-/// permission name doesn't exist (schema mismatch), the check errors →
+/// see `docs/SPICEDB-SCHEMA.md`. If the permission name doesn't exist
+/// (schema mismatch), the check errors →
 /// `MayActError::Unavailable` → the broker returns
 /// `temporarily_unavailable` and refuses to mint — fail-loud, not
 /// fail-open.
@@ -156,9 +155,9 @@ impl MayActChecker for SpiceDbMayActChecker {
     ) -> Result<(), MayActError> {
         // Resource = the agent doing the acting; subject = the
         // principal it's acting for. (Audience/resource-scoped may_act
-        // is a future schema refinement — the iter-13b schema models
-        // agent↔principal delegation, not audience scoping; ferrousgate's
-        // gateway-classify does the per-resource gate at call time.)
+        // is a future schema refinement — the current schema models
+        // agent↔principal delegation, not audience scoping; the
+        // downstream gateway does the per-resource gate at call time.)
         let actor_id = actor_sub.rsplit('/').next().unwrap_or(actor_sub);
         let (subj_type, subj_id) = spicedb_principal(subject.realm, &subject.id);
         let allowed = self
@@ -190,7 +189,7 @@ mod tests {
             ("twn/operator", "bob".to_string())
         );
         assert_eq!(
-            spicedb_principal(Realm::Agent, "spiffe://tas.twn.network/agent/01HYY"),
+            spicedb_principal(Realm::Agent, "spiffe://example.org/agent/01HYY"),
             ("twn/agent", "01HYY".to_string())
         );
         assert_eq!(
