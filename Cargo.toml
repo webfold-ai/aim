@@ -73,9 +73,8 @@ sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "sqlit
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 
-# SpiceDB (will switch to sanguinehost/authzed-rs git dep once that repo
-# is populated; placeholder uses the upstream tonic generation when
-# the iter-13b extraction lands).
+# SpiceDB gRPC client deps. The `spicedb` feature pulls
+# `sanguinehost/authzed-rs`; these back its generated stubs.
 tonic = { version = "0.12", default-features = false, features = ["transport", "tls-roots", "prost"] }
 prost = "0.13"
 

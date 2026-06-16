@@ -3,10 +3,9 @@
 AIM is a **Non-Human Identity (NHI) provider** with two
 responsibilities in one binary:
 
-1. **Agent IdP** — mints initial agent identity (`Realm::Agent` per
-   `ferrousgate` iter-13). The subject is a SPIFFE URI per the
-   emerging IETF WIMSE workload-identity model; the signature is
-   ES256.
+1. **Agent IdP** — mints initial agent identity (`Realm::Agent`). The
+   subject is a SPIFFE URI per the emerging IETF WIMSE workload-
+   identity model; the signature is ES256.
 2. **RFC 8693 token-exchange broker** — accepts a subject token from
    any trusted peer issuer (customer or operator realm) plus an agent
    actor token, and issues a composite token with a nested `act`
@@ -22,8 +21,7 @@ integration scenarios, see `docs/INTEGRATIONS.md`. For the SpiceDB
 
 ## Identity model
 
-AIM operates over a three-realm taxonomy lifted from ferrousgate's
-iter-13 work:
+AIM operates over a three-realm taxonomy:
 
 | Realm | Who | Authenticated by | Subject shape |
 |---|---|---|---|
@@ -70,21 +68,21 @@ aim/
 | `KeyStore` trait | Load + access ES256 private keys with `zeroize::Zeroize` semantics. Implementations: `FileKeyStore`, `EnvKeyStore`, future `KmsKeyStore`. |
 | `Jwks` | Build a JWKS document from the active key set; rotate per policy. |
 | `JwtSigner` | Sign `Claims` → JWT string. Wraps `jsonwebtoken::encode` with AIM's required header (`alg=ES256`, `kid` from active key). |
-| `Claims` | Strongly-typed claim shape: `iss`, `sub` (SPIFFE URI), `aud` (`Vec<String>`, mandatory non-empty per iter-17a §rec-1), `exp`, `iat`, `nbf`, `scope`, `act`, `jti`, `may_act`. |
+| `Claims` | Strongly-typed claim shape: `iss`, `sub` (SPIFFE URI), `aud` (`Vec<String>`, mandatory non-empty), `exp`, `iat`, `nbf`, `scope`, `act`, `jti`, `may_act`. |
 | `ActChain` | RFC 8693 §4.1.5 nested `act` builder + parser. Outermost = current actor; deepest = oldest. Flat lists are non-conformant. |
-| `IdempotencyStore` trait | TTL-bounded cache for `Idempotency-Key` (per iter-17a §rec-4). Implementations: `InMemoryIdempotency`, `PostgresIdempotency`. |
+| `IdempotencyStore` trait | TTL-bounded cache for `Idempotency-Key` (≥ 24h). Implementations: `InMemoryIdempotency`, `PostgresIdempotency`. |
 
 ### `aim-issuer` — initial agent identity
 
 Mints a token that *is* an agent (no upstream subject). Call sites:
-- An agent self-registers via attestation (`POST /agents`, future iter — §Deferred)
+- An agent self-registers via attestation (`POST /agents`, deferred)
 - A bootstrap script issues an operator-attested agent for development
 
 Public surface:
 
 ```rust
 pub struct AgentIssueRequest {
-    pub spiffe_id: String,    // spiffe://tas.twn.network/agent/<id>
+    pub spiffe_id: String,    // spiffe://example.org/agent/<id>
     pub aud: Vec<String>,     // mandatory, non-empty
     pub scope: Option<String>,
     pub ttl: Duration,        // capped at issuer-policy max
@@ -106,8 +104,7 @@ pub trait AgentIssuer: Send + Sync {
 
 ### `aim-broker` — RFC 8693 grant
 
-The bulk of AIM. Implements iter-17 (the `accepted` spec at
-`sanguinehost/ferrousgate/docs/specs/iter-17-twn-aim.md`).
+The bulk of AIM. Implements the RFC 8693 token-exchange grant.
 
 Flow for a token-exchange request:
 
@@ -116,10 +113,10 @@ POST /oauth/token
   grant_type = urn:ietf:params:oauth:grant-type:token-exchange
   subject_token, subject_token_type
   actor_token, actor_token_type
-  audience  (mandatory per iter-17a §rec-1)
-  resource  (optional but recommended for MCP upstreams)
+  audience  (mandatory, non-empty)
+  resource  (optional but recommended for downstream targets)
   scope     (attenuated — never broader than subject's)
-  Idempotency-Key header (mandatory per §rec-4)
+  Idempotency-Key header (mandatory)
 
   ↓
 
@@ -127,10 +124,8 @@ POST /oauth/token
 
   ↓
 
-[2] Validate subject_token via IdentityResolver (delegated to a
-    locally-bundled mini-resolver — same shape as
-    sanguinehost/agent-identity-resolver but feature-gated for
-    self-sufficiency in the broker binary)
+[2] Validate subject_token via the broker's internal TokenVerifier
+    (signature + standard claims; realm resolved from the iss URL)
 
   ↓
 
@@ -138,13 +133,13 @@ POST /oauth/token
 
   ↓
 
-[4] Cross-realm check (default deny per §rec-5):
+[4] Cross-realm check (default deny):
     Customer subject + Operator audience → reject (invalid_target)
     Operator subject + Customer audience → reject
 
   ↓
 
-[5] Depth check (default 3 per §rec-6):
+[5] Depth check (default 3):
     if existing act chain depth + 1 > max_depth → invalid_request
 
   ↓
@@ -168,7 +163,7 @@ POST /oauth/token
 
   ↓
 
-[9] Cache response under Idempotency-Key (TTL ≥ 24h per §rec-4)
+[9] Cache response under Idempotency-Key (TTL ≥ 24h)
 
   ↓
 
@@ -181,7 +176,7 @@ axum binary exposing:
 
 | Route | Purpose | Public? |
 |---|---|---|
-| `POST /oauth/token` | Token issuance + token-exchange | Yes (Cloudflare-fronted) |
+| `POST /oauth/token` | Token issuance + token-exchange | Yes (edge-fronted) |
 | `GET /.well-known/openid-configuration` | OIDC discovery (issuer URL, JWKS URI, supported grants) | Yes |
 | `GET /.well-known/jwks.json` | Public keyset | Yes |
 | `POST /agents` | Agent registration (attestation-gated) | Internal mesh only |
@@ -197,20 +192,18 @@ Key env vars: `AIM_ISSUER_URL`, `AIM_KEY_STORE_PATH`, `AIM_DB_URL`,
 ## Why AIM doesn't verify the tokens it issues
 
 A common confusion: AIM doesn't verify AIM-issued tokens at runtime —
-that's `gateway-identity-resolver`'s job (in ferrousgate, soon
-`sanguinehost/agent-identity-resolver`). The boundary:
+that's the downstream gateway / resource server's job. The boundary:
 
 - AIM issues tokens; consumers verify them via JWKS.
 - AIM has its own internal `TokenVerifier` for **subject tokens it
   accepts during exchange** — peer-IdP tokens (any conformant OIDC
   issuer the operator configures as trusted) and AIM-issued agent
   tokens used as the subject in chained exchanges. This verifier is
-  private to AIM and is not the same code as the public
-  `agent-identity-resolver` library, though it follows the same
-  contract and may share code in a future iter (deferred).
+  private to AIM and is independent of whatever resolver the
+  downstream gateway uses to verify the tokens AIM mints.
 
 The asymmetry keeps AIM independently deployable: a clean AIM binary
-has no dependency on ferrousgate or its crates.
+has no dependency on any downstream consumer.
 
 ---
 
@@ -218,7 +211,7 @@ has no dependency on ferrousgate or its crates.
 
 ```
                   ┌─────────────────────────────────────────────┐
-Customer / Agent  │  Cloudflare → WAF → AIM /oauth/token         │
+Customer / Agent  │  Edge proxy → WAF → AIM /oauth/token         │
                   │                                              │
                   │    aim-server                                 │
                   │     ├── decode form params                    │
@@ -254,7 +247,7 @@ Customer / Agent  │  Cloudflare → WAF → AIM /oauth/token         │
 | Issued-token audit log | Postgres `aim.audit_events` | Operator query + compliance |
 | Idempotency cache | Postgres `aim.idempotency` | Persistence across restarts; 24h+ TTL |
 | Agent registrations | Postgres `aim.agents` | Long-lived; SPIFFE URI is primary key |
-| Revocation list (future iter-20) | Postgres `aim.revocations` | Append-only |
+| Revocation list (deferred) | Postgres `aim.revocations` | Append-only |
 
 No Valkey/Redis dependency: Postgres covers cache + state with
 acceptable latency (single-region deployment, < 5ms p99).
@@ -271,9 +264,9 @@ acceptable latency (single-region deployment, < 5ms p99).
 - **Long-lived refresh tokens** — short-lived JWTs only. Re-exchange
   is the renewal mechanism per RFC 8693 §1.1.5.
 - **Cross-domain SAML** — `urn:...:saml2` token type listed in RFC
-  8693 §3 but not implemented; deferred to enterprise iter.
-- **Webhooks for revocation** — iter-20 (CAE/SSF cascade revocation)
-  is the deferred work that adds this.
+  8693 §3 but not implemented; deferred to an enterprise release.
+- **Webhooks for revocation** — CAE/SSF cascade revocation is deferred
+  (v0.1.0 is pull-only via short TTL).
 
 ---
 
@@ -282,8 +275,8 @@ acceptable latency (single-region deployment, < 5ms p99).
 - `docs/ROADMAP.md` — milestone sequence
 - `docs/INTEGRATIONS.md` — deployment topologies + integration patterns
 - `docs/SPICEDB-SCHEMA.md` — `.zed` schema, `may_act` design, ops workflow
-- `docs/UPSTREAM-IMPORT.md` — historical note on the upstream subtree
-- `sanguinehost/ferrousgate/docs/specs/iter-13-identity-resolver.md`
-- `sanguinehost/ferrousgate/docs/specs/iter-13b-spicedb-agent-schema.md`
-- `sanguinehost/ferrousgate/docs/specs/iter-17-twn-aim.md` *(to be drafted)*
-- iter-17a research: `sanguinehost/ferrousgate@docs/iter-17a-rfc8693-stripe-research/docs/research/2026-05-09-rfc-8693-stripe-modeling.md`
+- RFC 8693 — OAuth 2.0 Token Exchange
+- RFC 7519 / 7515 / 7517 / 7638 — JWT, JWS, JWKS, JWK thumbprint
+- RFC 8414 — Authorization Server Metadata (discovery)
+- [SPIFFE](https://spiffe.io/) — the URI subject model
+- [IETF WIMSE](https://datatracker.ietf.org/wg/wimse/) — workload identity

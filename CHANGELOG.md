@@ -6,10 +6,9 @@ All notable changes to AIM are recorded here. Format loosely follows
 
 ## [Unreleased] — v0.1.0 (preparing)
 
-First functional release. AIM is the Non-Human Identity (NHI)
-provider + RFC 8693 token-exchange broker for the Sanguinehost /
-Tasmanian Cloud stack: it mints agent identities (SPIFFE URI
-subjects, ES256 signatures) and exchanges customer-realm,
+First functional release. AIM is a Non-Human Identity (NHI) provider
++ RFC 8693 token-exchange broker: it mints agent identities (SPIFFE
+URI subjects, ES256 signatures) and exchanges customer-realm,
 operator-realm, and agent-realm subject tokens — issued by any
 trusted peer OIDC IdP or AIM itself — into composite tokens carrying
 a nested `act` delegation chain.
@@ -24,7 +23,7 @@ a nested `act` delegation chain.
   + `DefaultIssuer` (request policy: `spiffe://` `sub`, non-empty
   `aud`, TTL cap), `Attestor` trait + `StubAttestor` (accepts
   `Realm::Operator` callers; hardware/WebAuthn attestation is a later
-  iter). Emits a structured `aim.agent.issued` audit event.
+  release). Emits a structured `aim.agent.issued` audit event.
 - **`aim-broker`** — RFC 8693 token-exchange grant (`exchange()`):
   idempotency cache, `requested_token_type` check, mandatory non-empty
   `audience`, subject-token verification (`TokenVerifier` /
@@ -50,7 +49,7 @@ a nested `act` delegation chain.
     `AIM_TRUSTED_ISSUERS` (additional issuers + realms), `AIM_AUDIENCE_REALMS`
     (cross-realm gate), `AIM_DATABASE_URL` (Postgres idempotency, with
     the `postgres` feature), `AIM_OAUTH_RATE_PER_MIN`.
-- **`docs/`** — ARCHITECTURE, ROADMAP, UPSTREAM-IMPORT, MIGRATION-INVENTORY.
+- **`docs/`** — ARCHITECTURE, ROADMAP, INTEGRATIONS, SPICEDB-SCHEMA.
 - **`migrations/0001_idempotency.sql`** — explicit-migration path for
   the Postgres idempotency table (the `postgres` build also bootstraps
   it in-process).
@@ -94,18 +93,6 @@ a nested `act` delegation chain.
   Includes an inline signature-verification smoke check.
 - `SECURITY.md` with private vulnerability disclosure contact.
 
-### Removed
-
-- **`upstream/zeroid/` Go subtree.** Deleted now that the Rust port
-  is feature-complete (Phases 1–5). The 102-file Go reference was
-  excluded from the Cargo workspace and `.dockerignore`'d throughout
-  its life — the removal frees ~2 MB of source tree and one
-  ongoing-maintenance touchpoint (the upstream-sync workflow).
-  Attribution per Apache-2.0 §4 is preserved in `NOTICE.md`; the
-  upstream source remains reachable at the URL there. The removal
-  commit's parent retains the last-vendored snapshot
-  (`highflame-ai/zeroid@8843988`).
-
 ### Known limitations
 
 - **The default build's `may_act` enforcement is a no-op.** Out of the
@@ -130,25 +117,19 @@ a nested `act` delegation chain.
   trusts `X-Caller-Realm` / `X-Caller-Id`, and the `/oauth/token` rate
   limiter trusts `X-Forwarded-For`. These carry no authority off the
   management mesh / behind the proxy — never expose these routes
-  publicly without the proxy in front. Phase 5b replaces the
-  `X-Caller-*` headers with bearer-JWT verification via
-  `agent-identity-resolver`.
+  publicly without the proxy in front. A later release replaces the
+  `X-Caller-*` headers with bearer-JWT verification.
 - **Idempotency `actor-jti` sentinels share the idempotency table.**
   Replay-defence rows (`actor-jti:<jti>`, status 0, 5-min TTL) live in
   the same table as response cache entries. Functionally fine; a future
-  iter may split them.
+  release may split them.
 - **Multi-audience `/oauth/token` requests** arrive as a single
   comma-separated `audience` field, not RFC 8693 repeated parameters
   (audience values are URLs; commas would be `%2C`-encoded). Proper
   repeated-parameter parsing is a Phase 5b refinement.
 
-### Dependencies
+### License
 
-- Hard fork of [`highflame-ai/zeroid`](https://github.com/highflame-ai/zeroid)
-  (Go); AIM is a Rust reimplementation, not a wrapper. The upstream
-  source was vendored as a `git subtree` during the porting work
-  (2026-05-09 → 2026-06-16) and removed once the port reached feature
-  parity. Attribution in `NOTICE.md`.
-- Apache-2.0 (matches upstream).
+- Apache-2.0. See `LICENSE` and `NOTICE.md`.
 
 [Unreleased]: https://github.com/sanguinehost/aim/commits/main

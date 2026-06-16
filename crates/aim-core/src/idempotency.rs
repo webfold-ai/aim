@@ -1,9 +1,8 @@
 //! Idempotency-Key cache.
 //!
-//! Per iter-17 §3 + iter-17a §rec-4: every `POST /oauth/token` request
-//! MUST carry an `Idempotency-Key` header; the broker MUST cache the
-//! response (success or error) for ≥ 24 h and return the cached
-//! response on replay.
+//! Every `POST /oauth/token` request MUST carry an `Idempotency-Key`
+//! header; the broker MUST cache the response (success or error) for
+//! ≥ 24 h and return the cached response on replay.
 //!
 //! `aim-core` ships an `InMemoryIdempotency` for tests and dev. The
 //! production `PostgresIdempotency` lives in `aim-broker` behind a
@@ -42,8 +41,8 @@ pub trait IdempotencyStore: Send + Sync {
 ///
 /// Expired entries are evicted lazily on read; no background sweeper.
 /// For a long-running process with high churn, consider running a
-/// periodic sweep — but this is iter-17a §rec-4 territory: the cache
-/// only has to live for `ttl`, and reads naturally evict stale rows.
+/// periodic sweep — but the cache only has to live for `ttl`, and
+/// reads naturally evict stale rows.
 #[derive(Clone, Default)]
 pub struct InMemoryIdempotency {
     inner: Arc<RwLock<HashMap<String, (CachedResponse, Instant)>>>,

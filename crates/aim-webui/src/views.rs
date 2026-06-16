@@ -201,7 +201,7 @@ pub fn playground() -> Markup {
                 h3 { "Mint agent token" }
                 form action="/admin/playground/mint" method="post" data-target="#mint-out" {
                     label { "Agent id (SPIFFE URI)" }
-                    input type="text" name="agent_id" value="spiffe://tas.twn.network/agent/demo" required;
+                    input type="text" name="agent_id" value="spiffe://example.org/agent/demo" required;
                     label { "Audience" }
                     input type="text" name="aud" value="https://gateway.example" required;
                     label { "Scope (optional)" }
@@ -285,7 +285,7 @@ pub fn keys_view(d: &KeysViewData) -> Markup {
                 }
             } @else {
                 .notice.warn {
-                    "Rotation via the console is disabled for this deployment. The active key is managed externally (e.g. an ansible role under tasmanian-cloud/infrastructure). "
+                    "Rotation via the console is disabled for this deployment. The active key is managed externally (e.g. by your infrastructure-as-code pipeline or secrets manager). "
                     "Run the deploy pipeline to rotate."
                 }
             }

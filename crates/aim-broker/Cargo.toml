@@ -1,6 +1,6 @@
 [package]
 name = "aim-broker"
-description = "AIM RFC 8693 token-exchange broker. Implements iter-17: audience binding, idempotency, may_act, depth cap, default-deny cross-realm."
+description = "AIM RFC 8693 token-exchange broker. Implements audience binding, idempotency, may_act, depth cap, default-deny cross-realm."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
