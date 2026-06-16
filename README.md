@@ -1,6 +1,6 @@
 # pii-svc — sovereign PII detection & redaction (Rust)
 
-[![ci](https://github.com/sanguinehost/pii-svc/actions/workflows/ci.yml/badge.svg)](https://github.com/sanguinehost/pii-svc/actions/workflows/ci.yml)
+[![tests](https://github.com/sanguinehost/pii-svc/actions/workflows/tests.yml/badge.svg)](https://github.com/sanguinehost/pii-svc/actions/workflows/tests.yml)
 [![codeql](https://github.com/sanguinehost/pii-svc/actions/workflows/codeql.yml/badge.svg)](https://github.com/sanguinehost/pii-svc/actions/workflows/codeql.yml)
 [![licence](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
