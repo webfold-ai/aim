@@ -1,0 +1,166 @@
+openapi: 3.1.0
+info:
+  title: pii-svc
+  version: 0.1.0
+  summary: Sovereign Rust PII detection & redaction HTTP service.
+  description: |
+    `pii-svc` exposes two endpoints: a liveness probe and a redaction endpoint.
+    `findings` returned by `POST /redact` carry byte offsets into the original
+    request `text` (`end` is exclusive); `redacted_text` is the same text with
+    every detected span replaced by `[ENTITY_TYPE]`.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  contact:
+    name: pii-svc maintainers
+    url: https://github.com/sanguinehost/pii-svc
+
+servers:
+  - url: http://127.0.0.1:7780
+    description: Default loopback bind from docker-compose.yml.
+
+security: []
+
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness probe.
+      description: |
+        Returns `200 OK` with the literal body `ok` if the process is up.
+        Does not verify that the GLiNER model loaded — check the startup log
+        (`PII NER pass enabled` vs `PII NER pass disabled`) for that.
+      responses:
+        '200':
+          description: Service is up.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: ok
+
+  /redact:
+    post:
+      operationId: redact
+      summary: Detect and redact PII in a block of text.
+      description: |
+        If `PII_SVC_TOKEN` is set on the server, this endpoint requires
+        `Authorization: Bearer <token>`. Otherwise it is open.
+      security:
+        - bearerAuth: []
+        - {}   # also allow unauthenticated when the server's token is unset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedactRequest'
+            examples:
+              au_ids:
+                summary: Australian identifiers + email + phone
+                value:
+                  text: "email jane.doe@example.com, TFN 123456782, call 0412 345 678"
+      responses:
+        '200':
+          description: Redaction succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedactResponse'
+              examples:
+                au_ids:
+                  value:
+                    redacted_text: "email [EMAIL_ADDRESS], TFN [AU_TFN], call [PHONE_NUMBER]"
+                    findings:
+                      - entity_type: EMAIL_ADDRESS
+                        start: 6
+                        end: 26
+                        score: 1.0
+                      - entity_type: AU_TFN
+                        start: 32
+                        end: 41
+                        score: 1.0
+                      - entity_type: PHONE_NUMBER
+                        start: 48
+                        end: 60
+                        score: 0.9
+        '400':
+          description: Body was not the expected `{ "text": "..." }` JSON shape.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Bearer auth required but missing or wrong.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: |
+        Opaque token compared in constant time against `PII_SVC_TOKEN`. Only
+        required when the server has the env var set.
+
+  schemas:
+    RedactRequest:
+      type: object
+      required: [text]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          description: The text to scan and redact.
+
+    RedactResponse:
+      type: object
+      required: [redacted_text, findings]
+      additionalProperties: false
+      properties:
+        redacted_text:
+          type: string
+          description: Input with every detected span replaced by `[ENTITY_TYPE]`.
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+          description: |
+            One entry per detected span, sorted by `start`, non-overlapping
+            (overlap resolution: longer span wins).
+
+    Finding:
+      type: object
+      required: [entity_type, start, end, score]
+      additionalProperties: false
+      properties:
+        entity_type:
+          type: string
+          description: |
+            Label of the detected entity. Stable identifiers from the
+            deterministic passes (`EMAIL_ADDRESS`, `IP_ADDRESS`,
+            `PHONE_NUMBER`, `CREDIT_CARD`, `AU_TFN`, `AU_ABN`,
+            `AU_MEDICARE`, `PRIVATE_KEY`, `API_KEY`, `JWT`, `SECRET`,
+            `PERSON`, `USERNAME`, `HOST`) or any label emitted by the
+            GLiNER-PII model.
+          examples: [EMAIL_ADDRESS, AU_TFN, PERSON, API_KEY]
+        start:
+          type: integer
+          minimum: 0
+          description: Byte offset (inclusive) into the request `text`.
+        end:
+          type: integer
+          minimum: 0
+          description: Byte offset (exclusive) into the request `text`.
+        score:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+          description: |
+            `1.0` for checksum/regex/secret/identity hits; `0.9` for IPs and
+            shape-only IDs; ≈`0.6` for NER hits.

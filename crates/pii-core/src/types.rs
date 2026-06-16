@@ -11,14 +11,14 @@
 use serde::{Deserialize, Serialize};
 
 /// `POST /redact` request body.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RedactRequest {
     /// The text to scan and redact.
     pub text: String,
 }
 
 /// `POST /redact` response body.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RedactResponse {
     /// `text` with every detected span replaced by `[ENTITY_TYPE]`.
     pub redacted_text: String,
@@ -27,7 +27,7 @@ pub struct RedactResponse {
 }
 
 /// One detected PII span.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Finding {
     /// e.g. `EMAIL_ADDRESS`, `AU_TFN`, `PERSON`.
     pub entity_type: String,

@@ -1,0 +1,37 @@
+[package]
+name = "pii-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Async Rust client for pii-svc — the sovereign PII detection & redaction HTTP service. Re-exports the wire types from pii-core."
+keywords = ["pii", "redaction", "client", "sdk", "gdpr"]
+categories = ["api-bindings", "text-processing"]
+readme = "../../README.md"
+
+[features]
+# Default = async client built on reqwest + rustls. Disable to get just the
+# re-exported types (e.g. for WASM or a custom transport).
+default = ["client"]
+client = ["dep:reqwest", "dep:url", "dep:thiserror"]
+# Add the blocking client (`pii_client::blocking::Client`) — pulls in
+# reqwest's blocking runtime.
+blocking = ["client", "reqwest/blocking"]
+
+[dependencies]
+pii-core = { workspace = true, default-features = false }
+serde = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
+
+[lints]
+workspace = true

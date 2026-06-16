@@ -84,15 +84,15 @@ impl Engine {
             identity: env_flag("PII_IDENTITY", true),
         };
         let identity = if passes.identity {
-            match IdentityList::from_env() {
-                Some(l) => {
-                    tracing::info!(groups = l.group_count(), "PII identity-denylist pass enabled");
-                    Some(l)
-                }
-                None => {
-                    tracing::info!("PII identity-denylist pass idle — no terms configured (PII_IDENTITY_FILE / PII_IDENTITY_TERMS)");
-                    None
-                }
+            if let Some(l) = IdentityList::from_env() {
+                tracing::info!(
+                    groups = l.group_count(),
+                    "PII identity-denylist pass enabled"
+                );
+                Some(l)
+            } else {
+                tracing::info!("PII identity-denylist pass idle — no terms configured (PII_IDENTITY_FILE / PII_IDENTITY_TERMS)");
+                None
             }
         } else {
             None

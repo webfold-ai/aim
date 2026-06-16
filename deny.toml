@@ -1,16 +1,41 @@
-# cargo-deny — minimal. Tighten advisories/bans as the dep tree fills in.
+# cargo-deny — licence, advisory, and source posture for a public Apache-2.0
+# crate workspace. Run locally with `cargo deny check`. CI enforces this on
+# every PR.
+
 [advisories]
+# RustSec advisory DB. `vulnerability = deny` is the security floor; unsound
+# crates and unmaintained crates are warnings so a single transitive
+# unmaintained crate doesn't block a routine PR — promote to deny in
+# follow-up cleanups.
 yanked = "deny"
+vulnerability = "deny"
+unsound = "warn"
+unmaintained = "warn"
+notice = "warn"
+ignore = []
 
 [licenses]
 # permissive-only — match the rest of the platform's licensing posture.
-# CDLA-Permissive-2.0 covers `webpki-roots` (the Mozilla CA bundle, pulled in via ureq → hf-hub) —
-# a permissive data-license, fine for redistribution.
-allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "MPL-2.0", "CDLA-Permissive-2.0"]
+# CDLA-Permissive-2.0 covers `webpki-roots` (the Mozilla CA bundle, pulled in
+# via ureq → hf-hub) — a permissive data-license, fine for redistribution.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+]
 confidence-threshold = 0.9
 
 [bans]
 multiple-versions = "warn"
+# Add (crate, reason) pairs here if a specific crate must never appear.
+deny = []
 
 [sources]
 unknown-registry = "deny"

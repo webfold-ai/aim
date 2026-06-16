@@ -47,7 +47,9 @@ impl IdentityList {
             let pat = format!(r"(?i)\b(?:{})\b", escs.join("|"));
             match Regex::new(&pat) {
                 Ok(re) => by_type.push((ety, re)),
-                Err(e) => tracing::warn!(entity_type = %ety, error = %e, "identity denylist regex failed to compile — skipping this type"),
+                Err(e) => {
+                    tracing::warn!(entity_type = %ety, error = %e, "identity denylist regex failed to compile — skipping this type");
+                }
             }
         }
         if by_type.is_empty() {
@@ -75,7 +77,9 @@ impl IdentityList {
                         terms.push((term.to_string(), ety.to_string()));
                     }
                 }
-                Err(e) => tracing::warn!(path = %path, error = %e, "PII_IDENTITY_FILE set but unreadable"),
+                Err(e) => {
+                    tracing::warn!(path = %path, error = %e, "PII_IDENTITY_FILE set but unreadable");
+                }
             }
         }
         if let Ok(s) = std::env::var("PII_IDENTITY_TERMS") {
@@ -113,6 +117,7 @@ impl IdentityList {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::merge::{apply, merge_spans};
@@ -124,13 +129,13 @@ mod tests {
             ("Townsend".into(), "PERSON".into()),
             ("ctown".into(), "USERNAME".into()),
         ])
-        .unwrap()
+        .expect("test terms are non-empty so from_terms must return Some")
     }
 
     #[test]
     fn redacts_bare_name_case_insensitively() {
         let text = "Great question, Clay. ask CLAY or townsend later.";
-        let red = apply(&text, &merge_spans(list().scan(text), text.len()));
+        let red = apply(text, &merge_spans(list().scan(text), text.len()));
         assert!(!red.to_lowercase().contains("clay"));
         assert!(!red.to_lowercase().contains("townsend"));
         assert_eq!(red.matches("[PERSON]").count(), 3);
@@ -139,14 +144,14 @@ mod tests {
     #[test]
     fn full_name_wins_over_parts_on_overlap() {
         let text = "from Clay Townsend";
-        let red = apply(&text, &merge_spans(list().scan(text), text.len()));
+        let red = apply(text, &merge_spans(list().scan(text), text.len()));
         assert_eq!(red, "from [PERSON]"); // one span, not "[PERSON] [PERSON]"
     }
 
     #[test]
     fn username_typed_separately_and_word_bounded() {
         let text = "user ctown logged in; downtown is fine";
-        let red = apply(&text, &merge_spans(list().scan(text), text.len()));
+        let red = apply(text, &merge_spans(list().scan(text), text.len()));
         assert!(red.contains("[USERNAME]"));
         assert!(red.contains("downtown")); // \b prevents matching inside 'downtown'
     }

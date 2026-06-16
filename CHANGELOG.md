@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is loosely
+based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project
+follows [Semantic Versioning](https://semver.org/) once it ships a tagged
+release.
+
+## [Unreleased]
+
+### Added
+
+- `crates/pii-client` — async Rust SDK for the `/redact` HTTP API. Shares the
+  wire types with `pii-core` so callers get the same `Finding` /
+  `RedactResponse` shape the server emits.
+- `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`.
+- `openapi.yaml` — OpenAPI 3.1 spec for the `/healthz` and `/redact` endpoints.
+- `.github/workflows/codeql.yml` — CodeQL static analysis (Rust + Actions).
+- `.github/workflows/semgrep.yml` — Semgrep SAST with the Rust + secrets rule
+  packs.
+- `.github/workflows/release.yml` — tagged-release pipeline: multi-arch Docker
+  image to GHCR, SBOM, cosign keyless signature, and `pii-client` publish to
+  crates.io.
+- `.github/workflows/scan.yml` — Trivy image scan + `pii-svc scan` self-check on
+  the working tree.
+- `.github/dependabot.yml` — weekly updates for Cargo, Docker, and GitHub
+  Actions.
+- Issue and pull-request templates.
+- Tightened `deny.toml` — RustSec vulnerability and unmaintained crates are now
+  denied (previously only yanked crates were).
+
+### Changed
+
+- README rewritten as a standalone introduction. The pademelon integration is
+  now one section under "Integrations" rather than the framing of the whole
+  project.
+
+## [0.1.0] — unreleased
+
+Initial code — not yet tagged. See `git log` for the development history.
