@@ -1,10 +1,24 @@
 //! Subject / actor token verification.
 //!
-//! The broker accepts JWTs from three issuer shapes — AIM (agents),
-//! Logto (customers), Kanidm (operators) — and resolves each to a
-//! [`ResolvedToken`] carrying the `sub`, the [`Realm`] (derived from
-//! `iss`, never self-asserted — see `wire-zeroid.md` §realm-classification),
-//! the parsed `act` chain, and the flattened [`DelegationStep`] view.
+//! The broker accepts JWTs from three issuer **shapes**:
+//!
+//! - AIM itself, for the `Realm::Agent` (NHI) tokens it mints with
+//!   SPIFFE URI subjects.
+//! - Any conformant peer OIDC IdP configured as trusted for the
+//!   `Realm::Customer` (external-human) issuer URL.
+//! - Any conformant peer OIDC IdP configured as trusted for the
+//!   `Realm::Operator` (workforce) issuer URL.
+//!
+//! The realm is **derived from the `iss` URL** via the operator-
+//! controlled `(issuer, realm)` map — never self-asserted by the
+//! token (see `wire-zeroid.md` §realm-classification). This is what
+//! lets AIM stay vendor-agnostic about which product fills each
+//! human-IdP slot: the token wire contract is JWKS-backed ES256 /
+//! RS256 / EdDSA with a stable `sub` and non-empty `aud`.
+//!
+//! Verification resolves a token to a [`ResolvedToken`] carrying the
+//! `sub`, the resolved [`Realm`], the parsed `act` chain, and the
+//! flattened [`DelegationStep`] view.
 //!
 //! This module does *signature + standard-claim* verification only. It
 //! does NOT enforce exchange-policy invariants (cross-realm, depth

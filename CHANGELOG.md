@@ -6,11 +6,13 @@ All notable changes to AIM are recorded here. Format loosely follows
 
 ## [Unreleased] — v0.1.0 (preparing)
 
-First functional release. AIM is the agent identity provider +
-RFC 8693 token-exchange broker for the Sanguinehost / Tasmanian Cloud
-stack: it mints agent identities and exchanges Customer (Logto) /
-Operator (Kanidm) / Agent (AIM) subject tokens into composite tokens
-carrying a nested `act` delegation chain.
+First functional release. AIM is the Non-Human Identity (NHI)
+provider + RFC 8693 token-exchange broker for the Sanguinehost /
+Tasmanian Cloud stack: it mints agent identities (SPIFFE URI
+subjects, ES256 signatures) and exchanges customer-realm,
+operator-realm, and agent-realm subject tokens — issued by any
+trusted peer OIDC IdP or AIM itself — into composite tokens carrying
+a nested `act` delegation chain.
 
 ### Added
 

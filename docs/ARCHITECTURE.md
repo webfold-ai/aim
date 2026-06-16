@@ -1,16 +1,51 @@
 # AIM Architecture
 
-AIM has two responsibilities in one binary:
+AIM is a **Non-Human Identity (NHI) provider** with two
+responsibilities in one binary:
 
 1. **Agent IdP** — mints initial agent identity (`Realm::Agent` per
-   `ferrousgate` iter-13).
-2. **RFC 8693 token-exchange broker** — accepts Customer/Operator
-   subject tokens + Agent actor tokens, issues composite tokens with
-   nested `act` chains.
+   `ferrousgate` iter-13). The subject is a SPIFFE URI per the
+   emerging IETF WIMSE workload-identity model; the signature is
+   ES256.
+2. **RFC 8693 token-exchange broker** — accepts a subject token from
+   any trusted peer issuer (customer or operator realm) plus an agent
+   actor token, and issues a composite token with a nested `act`
+   chain.
 
 This document describes how those two responsibilities are split into
 crates, what each crate does, and how a request flows from
-`POST /oauth/token` to a returned JWT.
+`POST /oauth/token` to a returned JWT. For deployment topologies and
+integration scenarios, see `docs/INTEGRATIONS.md`. For the SpiceDB
+`may_act` schema, see `docs/SPICEDB-SCHEMA.md`.
+
+---
+
+## Identity model
+
+AIM operates over a three-realm taxonomy lifted from ferrousgate's
+iter-13 work:
+
+| Realm | Who | Authenticated by | Subject shape |
+|---|---|---|---|
+| `Customer` | External human end-users | Any conformant OIDC IdP (peer issuer) | `customer:<opaque id>` |
+| `Operator` | Internal humans / workforce | Any conformant OIDC IdP (peer issuer) | `operator:<opaque id>` |
+| `Agent` | NHI / workloads / AI agents | **AIM** (this repo) | `spiffe://<trust-domain>/agent/<id>` |
+| `Anonymous` | Pre-auth callers | n/a | n/a |
+
+The realm taxonomy is enforced at three layers:
+
+- **At issuance** — AIM mints only `Agent`-realm tokens.
+- **At verification** — realm is derived from the `iss` URL of an
+  incoming token (the `(issuer, realm)` map is operator-controlled
+  config; tokens never self-assert their realm).
+- **At cross-realm exchange** — the broker rejects subject/audience
+  combinations that cross realm boundaries unless explicitly allowed
+  via SpiceDB's `may_act_as` relation.
+
+This separation means AIM is **vendor-agnostic** about which products
+fill the customer and operator IdP roles: any OIDC issuer that
+publishes a JWKS and signs JWTs with ES256/RS256/EdDSA can be
+configured as a trusted peer.
 
 ---
 
@@ -22,9 +57,9 @@ aim/
 │   ├── aim-core/          Key custody, JWKS, ES256 signing primitives
 │   ├── aim-issuer/        Initial agent-token issuance (no exchange)
 │   ├── aim-broker/        RFC 8693 token-exchange grant
-│   └── aim-server/        axum HTTP binary; wires everything together
-├── upstream/
-│   └── zeroid/            git subtree of highflame-ai/zeroid (selectively lifted)
+│   ├── aim-server/        axum HTTP binary; wires everything together
+│   ├── aim-client/        Typed Rust SDK over the HTTP surface
+│   └── aim-webui/         Operator console at /admin/* (optional)
 └── docs/
 ```
 
@@ -166,12 +201,13 @@ that's `gateway-identity-resolver`'s job (in ferrousgate, soon
 `sanguinehost/agent-identity-resolver`). The boundary:
 
 - AIM issues tokens; consumers verify them via JWKS.
-- AIM has its own internal `IdentityResolver` for *upstream subject
-  tokens* it accepts (Logto-issued customer tokens, Kanidm-issued
-  operator tokens, AIM-issued agent tokens used as subject in chained
-  exchange). This resolver is private to AIM and is not the same code
-  as the public `agent-identity-resolver` library, though it follows
-  the same contract and may share code in a future iter (deferred).
+- AIM has its own internal `TokenVerifier` for **subject tokens it
+  accepts during exchange** — peer-IdP tokens (any conformant OIDC
+  issuer the operator configures as trusted) and AIM-issued agent
+  tokens used as the subject in chained exchanges. This verifier is
+  private to AIM and is not the same code as the public
+  `agent-identity-resolver` library, though it follows the same
+  contract and may share code in a future iter (deferred).
 
 The asymmetry keeps AIM independently deployable: a clean AIM binary
 has no dependency on ferrousgate or its crates.
@@ -192,7 +228,7 @@ Customer / Agent  │  Cloudflare → WAF → AIM /oauth/token         │
                   │     │     └─ cache hit? return cached JWT     │
                   │     │                                          │
                   │     ├──► aim-broker.exchange(...)              │
-                  │     │     ├── validate subject_token (Logto/Kanidm/AIM JWKS)
+                  │     │     ├── validate subject_token (peer-IdP or AIM JWKS)
                   │     │     ├── validate actor_token (AIM-signed)
                   │     │     ├── enforce realm policy (default-deny cross-realm)
                   │     │     ├── enforce depth cap                
@@ -227,9 +263,9 @@ acceptable latency (single-region deployment, < 5ms p99).
 
 ## What's deliberately NOT in AIM
 
-- **Login UI / password reset / MFA enrolment** — those are Kanidm's
-  job for operators, Logto's job for customers. AIM accepts their
-  tokens; it doesn't authenticate humans.
+- **Login UI / password reset / MFA enrolment** — those belong to the
+  human IdPs that AIM accepts as peer issuers. AIM consumes their
+  JWTs; it doesn't authenticate humans.
 - **OIDC client management UI** — out of scope; clients register via
   config file or admin API.
 - **Long-lived refresh tokens** — short-lived JWTs only. Re-exchange
@@ -244,8 +280,9 @@ acceptable latency (single-region deployment, < 5ms p99).
 ## See also
 
 - `docs/ROADMAP.md` — milestone sequence
-- `docs/UPSTREAM-IMPORT.md` — git subtree procedure for the
-  `highflame-ai/zeroid` upstream
+- `docs/INTEGRATIONS.md` — deployment topologies + integration patterns
+- `docs/SPICEDB-SCHEMA.md` — `.zed` schema, `may_act` design, ops workflow
+- `docs/UPSTREAM-IMPORT.md` — historical note on the upstream subtree
 - `sanguinehost/ferrousgate/docs/specs/iter-13-identity-resolver.md`
 - `sanguinehost/ferrousgate/docs/specs/iter-13b-spicedb-agent-schema.md`
 - `sanguinehost/ferrousgate/docs/specs/iter-17-twn-aim.md` *(to be drafted)*

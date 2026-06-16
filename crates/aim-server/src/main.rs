@@ -14,12 +14,14 @@
 //!   `iss` of every token AIM mints; also the base for the discovery
 //!   document's absolute URLs.
 //! - `AIM_LISTEN` (default `127.0.0.1:8443`).
-//! - `AIM_TRUSTED_ISSUERS` — additional issuers the broker accepts
-//!   subject tokens from, beyond AIM itself. Format: `;`-separated
-//!   triples `url=Realm=pubkey_pem_path`, e.g.
-//!   `https://logto.example=Customer=/etc/aim/logto.pem;https://kanidm.example=Operator=/etc/aim/kanidm.pem`.
-//!   Realm ∈ {Customer, Operator, Agent}. AIM's own issuer (realm
-//!   Agent) is always trusted, derived from the key store's JWKS.
+//! - `AIM_TRUSTED_ISSUERS` — additional peer issuers the broker
+//!   accepts subject tokens from, beyond AIM itself. Format:
+//!   `;`-separated triples `url=Realm=pubkey_pem_path`, e.g.
+//!   `https://customer-idp.example=Customer=/etc/aim/customer.pem;https://workforce-idp.example=Operator=/etc/aim/workforce.pem`.
+//!   Realm ∈ {Customer, Operator, Agent}. Any conformant OIDC IdP
+//!   whose JWKS is reachable can be configured here. AIM's own issuer
+//!   (realm Agent) is always trusted, derived from the key store's
+//!   JWKS.
 //! - `AIM_AUDIENCE_REALMS` — audiences that map to a realm, for the
 //!   cross-realm gate. Format: `;`-separated pairs `audience=Realm`,
 //!   e.g. `https://admin.example=Operator`. Audiences not listed are
@@ -199,7 +201,7 @@ async fn main() -> Result<()> {
     let mut issuer_configs = vec![IssuerConfig::from_jwk(&issuer_url, Realm::Agent, first_jwk)
         .map_err(|e| anyhow!("building AIM issuer config: {e}"))?];
 
-    // Additional trusted issuers (Logto / Kanidm / …) from env.
+    // Additional peer OIDC issuers (customer-realm / operator-realm) from env.
     let mut extra_issuer_count = 0usize;
     if let Ok(spec) = std::env::var("AIM_TRUSTED_ISSUERS") {
         for (url, realm, path) in
@@ -236,7 +238,7 @@ async fn main() -> Result<()> {
     if extra_issuer_count == 0 {
         warn!(
             "AIM_TRUSTED_ISSUERS unset — the broker trusts only AIM's own \
-             issuer; human→agent exchanges (Logto/Kanidm subjects) will be \
+             issuer; human→agent exchanges (peer-IdP subjects) will be \
              rejected. Set AIM_TRUSTED_ISSUERS for production."
         );
     }

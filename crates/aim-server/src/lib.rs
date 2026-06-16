@@ -623,7 +623,9 @@ mod tests {
         let issuer: Arc<dyn AgentIssuer> = Arc::new(DefaultIssuer::new(signer.clone(), AIM_ISS));
         let attestor: Arc<dyn Attestor> = Arc::new(StubAttestor);
 
-        // Broker: verifier trusts AIM (agents) + Logto (customers),
+        // Broker: verifier trusts AIM (agents) + a peer customer-realm
+        // IdP (the LOGTO_ISS hostname is illustrative — any conformant
+        // OIDC IdP can be slotted in via AIM_TRUSTED_ISSUERS in prod),
         // both signed with the same test key.
         let verifier = Arc::new(InMemoryVerifier::new(vec![
             IssuerConfig::from_ec_pem(AIM_ISS, Realm::Agent, pub_pem.as_bytes()).unwrap(),

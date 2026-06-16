@@ -179,7 +179,7 @@ Smoke test: 100 token exchanges/sec for 60s, p99 < 100ms, zero errors.
 | iter-20 | CAE/SSF cascade revocation | Push-based invalidation; v0.1.0 is pull-only via short TTL |
 | Cross-domain SAML | `urn:...:saml2` token type | Enterprise BYO-OIDC iter |
 | Refresh tokens | RFC 6749 §1.5 refresh grant | RFC 8693 §1.1.5 says re-exchange is the renewal mechanism |
-| Long-running operator UI | Account management, MFA, etc. | Out of scope — Kanidm + Logto own those |
+| Long-running operator UI | Account management, MFA, etc. | Out of scope — peer human IdPs own those |
 
 ---
 
