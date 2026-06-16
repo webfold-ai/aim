@@ -26,7 +26,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use jsonwebtoken::EncodingKey;
 use p256::pkcs8::DecodePrivateKey;
 use p256::SecretKey;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -35,7 +35,7 @@ use std::path::Path;
 pub struct Kid(pub String);
 
 /// One JSON Web Key, EC P-256 flavour (RFC 7517 §4 + RFC 7518 §6.2).
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Jwk {
     pub kty: String, // "EC"
     pub crv: String, // "P-256"
@@ -48,7 +48,7 @@ pub struct Jwk {
 }
 
 /// RFC 7517 JWKS document.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Jwks {
     pub keys: Vec<Jwk>,
 }
