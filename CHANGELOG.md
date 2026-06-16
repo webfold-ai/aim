@@ -65,6 +65,32 @@ carrying a nested `act` delegation chain.
   is fatal.
 - 115 tests; `cargo clippy --workspace --all-targets` clean (default,
   `--features postgres`, and `--features spicedb`).
+- **`aim-client`** — typed Rust SDK over the HTTP surface. Wraps every
+  route (`mint`, `exchange`, `verify`, `discovery`, `jwks`,
+  `healthz`/`readyz`) with fluent builders + a `ClientError` enum that
+  surfaces RFC 6749-style error payloads, 429 + `Retry-After`, and
+  builder-validation failures. 14 wiremock-driven tests.
+- **`aim-webui`** — operator console under `/admin/*`, enabled by
+  building `aim-server --features webui`. Server-rendered with `maud`,
+  assets embedded via `rust-embed`. Dashboard (key store, trusted
+  issuers, audience map, `may_act` backend); JWT inspector
+  (header/claims/flattened `act` chain); token playground (mint +
+  exchange + verify forms); keys view + on-disk rotation
+  (`AIM_WEBUI_KEY_ROTATION=1`); read-only config view of the env
+  bindings. Gated on `X-Caller-Realm: Operator`.
+- **Supply chain hardening** — Semgrep (`p/default + p/rust +
+  p/dockerfile + p/github-actions + p/secrets`), CodeQL (rust +
+  actions), cargo-deny (advisories + licenses + bans + sources),
+  OpenSSF Scorecard (weekly), Dependabot (cargo + github-actions +
+  docker, weekly). All workflow actions pinned to commit SHAs;
+  workflow-level `permissions: contents: read`.
+- **Release pipeline** — `.github/workflows/release.yml` builds
+  `linux/amd64` + `linux/arm64`, pushes to `ghcr.io/sanguinehost/aim`,
+  signs with cosign (keyless OIDC), attaches build-time SLSA
+  provenance + SBOM (via `docker/build-push-action` referrers), and
+  uploads a separate CycloneDX SBOM artifact to the GitHub Release.
+  Includes an inline signature-verification smoke check.
+- `SECURITY.md` with private vulnerability disclosure contact.
 
 ### Known limitations
 
