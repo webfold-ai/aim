@@ -21,10 +21,12 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 
-# Build the server binary with the Postgres-backed idempotency store.
+# Build the server binary with Postgres idempotency + the operator
+# console. Both webui assets and the SQL migrations are baked into the
+# binary, so the final image needs nothing beyond the CA bundle.
 # (Add a cargo-chef dependency-cache layer here if build times become
 # a problem; for v0.1.0 a plain build is fine.)
-RUN cargo build --release --locked -p aim-server --features postgres
+RUN cargo build --release --locked -p aim-server --features "postgres,webui"
 
 # ── runtime ─────────────────────────────────────────────────────────
 FROM debian:bookworm-slim AS runtime

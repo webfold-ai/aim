@@ -38,7 +38,7 @@
 //! ```
 
 #![cfg_attr(not(test), deny(unsafe_code))]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements, clippy::panic))]
 
 use aim_core::{DelegationStep, Jwks, Realm};
 use reqwest::{header, Client as HttpClient, Response, StatusCode, Url};
@@ -115,6 +115,11 @@ impl Client {
     ///
     /// Trailing slashes are normalised. Uses sensible defaults: 15s
     /// timeout, gzip, rustls.
+    ///
+    /// # Errors
+    /// [`ClientError::InvalidBaseUrl`] if `base_url` does not parse,
+    /// [`ClientError::Transport`] if the underlying HTTP client cannot
+    /// be built (TLS root failure, etc.).
     pub fn new(base_url: impl AsRef<str>) -> Result<Self, ClientError> {
         let raw = base_url.as_ref().trim_end_matches('/');
         let base_url = Url::parse(raw)
@@ -129,6 +134,9 @@ impl Client {
 
     /// Construct a client with a pre-built [`reqwest::Client`] — useful
     /// for custom TLS roots, proxies, or shared connection pools.
+    ///
+    /// # Errors
+    /// [`ClientError::InvalidBaseUrl`] if `base_url` does not parse.
     pub fn with_http_client(
         base_url: impl AsRef<str>,
         http: HttpClient,
@@ -159,8 +167,10 @@ impl Client {
 
     // ───────────────────────────── /healthz ────────────────────────
 
-    /// `GET /healthz` — liveness probe. Errors if the response is not
-    /// 2xx.
+    /// `GET /healthz` — liveness probe.
+    ///
+    /// # Errors
+    /// See [`ClientError`] — transport, API, or rate-limit failure.
     pub async fn healthz(&self) -> Result<(), ClientError> {
         let url = self.join("/healthz")?;
         let resp = self.http.get(url).send().await?;
@@ -171,6 +181,9 @@ impl Client {
     // ───────────────────────────── /readyz ─────────────────────────
 
     /// `GET /readyz` — readiness probe. Returns the parsed body.
+    ///
+    /// # Errors
+    /// See [`ClientError`] — transport, API, or rate-limit failure.
     pub async fn readyz(&self) -> Result<ReadyResponse, ClientError> {
         let url = self.join("/readyz")?;
         let resp = self.http.get(url).send().await?;
@@ -181,6 +194,9 @@ impl Client {
     // ─────────────────── /.well-known/openid-configuration ─────────
 
     /// `GET /.well-known/openid-configuration` — RFC 8414 discovery.
+    ///
+    /// # Errors
+    /// See [`ClientError`] — transport, API, or rate-limit failure.
     pub async fn discovery(&self) -> Result<DiscoveryDocument, ClientError> {
         let url = self.join("/.well-known/openid-configuration")?;
         let resp = self.http.get(url).send().await?;
@@ -191,6 +207,9 @@ impl Client {
     // ──────────────────── /.well-known/jwks.json ───────────────────
 
     /// `GET /.well-known/jwks.json` — the active keyset.
+    ///
+    /// # Errors
+    /// See [`ClientError`] — transport, API, or rate-limit failure.
     pub async fn jwks(&self) -> Result<Jwks, ClientError> {
         let url = self.join("/.well-known/jwks.json")?;
         let resp = self.http.get(url).send().await?;
@@ -233,6 +252,11 @@ impl Client {
     /// own JWT verifier. Returns a [`VerifyOutcome`] regardless of
     /// whether the token is valid (introspection-style; see
     /// [`VerifyOutcome::Valid`] / [`VerifyOutcome::Invalid`]).
+    ///
+    /// # Errors
+    /// See [`ClientError`] — transport, API, malformed-response, or
+    /// rate-limit failure. Token-invalid is *not* an error — it is
+    /// returned as [`VerifyOutcome::Invalid`].
     pub async fn verify(
         &self,
         token: impl Into<String>,
@@ -274,7 +298,7 @@ pub struct IssueBuilder<'a> {
     caller_id: Option<String>,
 }
 
-impl<'a> IssueBuilder<'a> {
+impl IssueBuilder<'_> {
     /// Audience(s) the token is bound to. Required, non-empty.
     #[must_use]
     pub fn audience(mut self, aud: impl Into<String>) -> Self {
@@ -329,6 +353,10 @@ impl<'a> IssueBuilder<'a> {
     }
 
     /// Issue the request.
+    ///
+    /// # Errors
+    /// [`ClientError::InvalidSpiffeId`] / [`ClientError::MissingField`]
+    /// for builder-validation failures; otherwise see [`ClientError`].
     pub async fn send(self) -> Result<IssueAgentResponse, ClientError> {
         if !self.agent_id.starts_with("spiffe://") {
             return Err(ClientError::InvalidSpiffeId(self.agent_id));
@@ -370,7 +398,7 @@ pub struct ExchangeBuilder<'a> {
     idempotency_key: Option<String>,
 }
 
-impl<'a> ExchangeBuilder<'a> {
+impl ExchangeBuilder<'_> {
     /// Subject token (RFC 8693 §2.1).
     #[must_use]
     pub fn subject_token(mut self, token: impl Into<String>) -> Self {
@@ -449,6 +477,10 @@ impl<'a> ExchangeBuilder<'a> {
     }
 
     /// Send the exchange.
+    ///
+    /// # Errors
+    /// [`ClientError::MissingField`] for builder-validation failures;
+    /// otherwise see [`ClientError`].
     pub async fn send(self) -> Result<ExchangeResponse, ClientError> {
         if self.form.subject_token.is_empty() {
             return Err(ClientError::MissingField("subject_token"));
@@ -531,6 +563,8 @@ struct IssueAgentBody {
     may_act: Option<MayActBody>,
 }
 
+// serde's `skip_serializing_if` requires `fn(&T) -> bool`.
+#[allow(clippy::trivially_copy_pass_by_ref)]
 const fn is_zero_ttl(v: &u64) -> bool {
     *v == 0
 }

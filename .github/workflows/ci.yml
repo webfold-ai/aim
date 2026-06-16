@@ -45,6 +45,8 @@ jobs:
       # private SSH dep here and CI runners can't auth to it.
       - run: cargo clippy -p aim-broker --features postgres --all-targets --locked
       - run: cargo clippy -p aim-server --features postgres --all-targets --locked
+      - run: cargo clippy -p aim-webui --all-targets --locked
+      - run: cargo clippy -p aim-server --features "postgres,webui" --all-targets --locked
 
   test:
     name: test (default features)
@@ -92,7 +94,7 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.7.5
-      - run: cargo build --release --locked -p aim-server --features postgres
+      - run: cargo build --release --locked -p aim-server --features "postgres,webui"
 
   docker:
     name: docker build

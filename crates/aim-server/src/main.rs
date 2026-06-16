@@ -40,6 +40,11 @@
 //!   deployed `twn-aim` schema). Otherwise `AllowAllMayActChecker` (a
 //!   no-op — **not** enforcing; for dev only). A failed `SpiceDB`
 //!   connect at startup is fatal (fail loud, don't fail open).
+//!
+//! - `AIM_WEBUI_KEY_ROTATION` — when set to `1` / `true` *and* the
+//!   binary was built with the `webui` feature, the operator console
+//!   may rotate the on-disk active key. Default off (rotation flows
+//!   through the deploy pipeline).
 
 #![cfg_attr(not(test), deny(unsafe_code))]
 
@@ -251,14 +256,62 @@ async fn main() -> Result<()> {
 
     // ── Serve ───────────────────────────────────────────────────────
     let state = AppState {
-        issuer,
-        attestor,
-        key_store,
-        broker,
+        issuer: issuer.clone(),
+        attestor: attestor.clone(),
+        key_store: key_store.clone(),
+        broker: broker.clone(),
         issuer_url: issuer_url.clone(),
         rate_limiter: Arc::new(OAuthRateLimiter::new(oauth_rate_per_min)),
     };
     let app = build_router(state);
+
+    // ── Operator console (optional) ─────────────────────────────────
+    #[cfg(feature = "webui")]
+    let app = {
+        let webui_trusted_issuers: Vec<(String, Realm, String)> =
+            std::env::var("AIM_TRUSTED_ISSUERS")
+                .ok()
+                .map(|s| parse_trusted_issuers(&s).unwrap_or_default())
+                .unwrap_or_default();
+        let webui_audience_realms: Vec<(String, Realm)> = std::env::var("AIM_AUDIENCE_REALMS")
+            .ok()
+            .map(|s| parse_audience_realms(&s).unwrap_or_default())
+            .unwrap_or_default();
+        let may_act_backend = if cfg!(feature = "spicedb")
+            && std::env::var("AIM_SPICEDB_ENDPOINT").is_ok()
+            && std::env::var("AIM_SPICEDB_PSK").is_ok()
+        {
+            "SpiceDB (enforcing)".to_string()
+        } else {
+            "AllowAll (dev only)".to_string()
+        };
+        let idempotency_backend = if cfg!(feature = "postgres")
+            && std::env::var("AIM_DATABASE_URL").is_ok()
+        {
+            "Postgres".to_string()
+        } else {
+            "in-memory".to_string()
+        };
+        let rotation_enabled = std::env::var("AIM_WEBUI_KEY_ROTATION")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+
+        let webui_state = aim_webui::WebUiState {
+            issuer,
+            attestor,
+            key_store,
+            broker,
+            issuer_url: issuer_url.clone(),
+            may_act_backend,
+            idempotency_backend,
+            oauth_rate_per_min,
+            trusted_issuers: webui_trusted_issuers,
+            audience_realms: webui_audience_realms,
+            key_store_path: Some(std::path::PathBuf::from(&key_dir)),
+            rotation_enabled,
+        };
+        app.merge(aim_webui::build_webui_router().with_state(webui_state))
+    };
 
     info!(
         ?addr,
@@ -266,6 +319,7 @@ async fn main() -> Result<()> {
         trusted_issuers = extra_issuer_count + 1,
         audience_realms = audience_realm_count,
         oauth_rate_per_min,
+        webui = cfg!(feature = "webui"),
         "aim-server starting"
     );
     let listener = tokio::net::TcpListener::bind(addr).await?;

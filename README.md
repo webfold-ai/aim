@@ -101,12 +101,17 @@ Apache-2.0. Matches upstream.
 
 ```bash
 cargo build --workspace
-cargo test --workspace                       # 107 tests
+cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings   # zero warnings
 
 # Postgres-backed idempotency (the in-memory store is the default):
 cargo check  -p aim-server  --features postgres
 cargo test   -p aim-broker  --features postgres -- --ignored   # needs DATABASE_URL
+
+# Operator console at /admin/* (server-rendered Rust; behind the proxy
+# that injects X-Caller-Realm: Operator). Baked into the release Docker
+# image; for local cargo runs:
+cargo run -p aim-server --features "postgres,webui"
 ```
 
 ### Local stack (AIM + Postgres) via Docker

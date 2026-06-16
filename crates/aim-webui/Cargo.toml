@@ -1,0 +1,40 @@
+[package]
+name = "aim-webui"
+description = "AIM operator console: dashboards, act-chain inspector, token playground, key rotation."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aim-core = { workspace = true }
+aim-broker = { workspace = true }
+aim-issuer = { workspace = true }
+
+axum = { workspace = true }
+tokio = { workspace = true, features = ["sync", "fs"] }
+tower = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_urlencoded = { workspace = true }
+chrono = { workspace = true }
+maud = { version = "0.27", features = ["axum"] }
+rust-embed = { version = "8", features = ["interpolate-folder-path"] }
+mime_guess = "2"
+thiserror = { workspace = true }
+tracing = { workspace = true }
+jsonwebtoken = { workspace = true }
+base64 = { workspace = true }
+p256 = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+tower = { workspace = true, features = ["util"] }
+tempfile = { workspace = true }
