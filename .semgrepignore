@@ -1,0 +1,14 @@
+# Upstream Go subtree — reference only, not part of AIM's build.
+# See docs/UPSTREAM-IMPORT.md.
+upstream/
+
+# Build output
+target/
+node_modules/
+dist/
+
+# Cargo lockfile
+Cargo.lock
+
+# Dev signing material (gitignored, but defensive)
+dev-keys/
