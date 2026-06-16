@@ -1,10 +1,8 @@
 # Build output
 /target/
 
-# VCS + the upstream subtree (Go; excluded from the Cargo workspace —
-# not needed to build aim-server).
+# VCS
 /.git/
-/upstream/
 
 # Docs, CI, dev-only stuff
 /docs/

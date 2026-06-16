@@ -92,6 +92,18 @@ carrying a nested `act` delegation chain.
   Includes an inline signature-verification smoke check.
 - `SECURITY.md` with private vulnerability disclosure contact.
 
+### Removed
+
+- **`upstream/zeroid/` Go subtree.** Deleted now that the Rust port
+  is feature-complete (Phases 1–5). The 102-file Go reference was
+  excluded from the Cargo workspace and `.dockerignore`'d throughout
+  its life — the removal frees ~2 MB of source tree and one
+  ongoing-maintenance touchpoint (the upstream-sync workflow).
+  Attribution per Apache-2.0 §4 is preserved in `NOTICE.md`; the
+  upstream source remains reachable at the URL there. The removal
+  commit's parent retains the last-vendored snapshot
+  (`highflame-ai/zeroid@8843988`).
+
 ### Known limitations
 
 - **The default build's `may_act` enforcement is a no-op.** Out of the
@@ -131,8 +143,10 @@ carrying a nested `act` delegation chain.
 ### Dependencies
 
 - Hard fork of [`highflame-ai/zeroid`](https://github.com/highflame-ai/zeroid)
-  (Go) — preserved as a `git subtree` under `upstream/zeroid/` for
-  reference; AIM is a Rust reimplementation, not a wrapper.
+  (Go); AIM is a Rust reimplementation, not a wrapper. The upstream
+  source was vendored as a `git subtree` during the porting work
+  (2026-05-09 → 2026-06-16) and removed once the port reached feature
+  parity. Attribution in `NOTICE.md`.
 - Apache-2.0 (matches upstream).
 
 [Unreleased]: https://github.com/sanguinehost/aim/commits/main

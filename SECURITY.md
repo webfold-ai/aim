@@ -44,9 +44,9 @@ In scope:
 
 Out of scope:
 
-- `upstream/zeroid/` — read-only reference subtree from the Go upstream
-  (`highflame-ai/zeroid`). Report issues there to the upstream
-  project.
+- Issues in the Go upstream (`highflame-ai/zeroid`) — report those to
+  the upstream project. AIM is a Rust reimplementation; the upstream
+  source is not vendored in this repository.
 - Issues that require a privileged operator-realm caller behaving
   maliciously (operators are inside the trust boundary).
 - Theoretical timing attacks below the precision a network adversary

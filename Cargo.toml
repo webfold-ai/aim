@@ -8,11 +8,6 @@ members = [
     "crates/aim-client",
     "crates/aim-webui",
 ]
-exclude = [
-    # Upstream subtree — read-only reference, not built as part of AIM.
-    # See docs/UPSTREAM-IMPORT.md for the lift policy.
-    "upstream/zeroid",
-]
 
 [workspace.package]
 version = "0.1.0"
