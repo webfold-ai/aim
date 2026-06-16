@@ -553,8 +553,10 @@ mod tests {
     const GATEWAY_AUD: &str = "https://gateway.example";
     const ADMIN_AUD: &str = "https://admin.example"; // operator-realm surface
 
-    /// Build a full rig: one signing key shared by AIM/Logto/Kanidm
-    /// (fine for tests — we just need *a* key per issuer), a verifier
+    /// Build a full rig: one signing key shared by AIM and two
+    /// illustrative peer-realm IdPs (the LOGTO_ISS / KANIDM_ISS
+    /// constants are just illustrative hostnames — any conformant
+    /// OIDC IdP slots in via the same flow at runtime), a verifier
     /// trusting all three issuers, the AIM public PEM (for decoding
     /// composite tokens), and a `Broker`.
     struct Rig {

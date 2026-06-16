@@ -6,7 +6,8 @@
 //! `X-Caller-Realm: Operator` (matched by the deployment fronting AIM
 //! — Cloudflare/NetBird tunnel + mTLS). This crate does not own user
 //! authentication; in production the proxy injects the headers based
-//! on the operator's Kanidm session.
+//! on the operator's session with whichever workforce IdP fronts the
+//! console.
 //!
 //! ## Views
 //!

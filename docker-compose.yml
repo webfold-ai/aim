@@ -39,7 +39,7 @@ services:
       # Dev-only: no trusted external issuers, no audience-realm map —
       # the server logs warnings about both. Fine for kicking the tyres
       # (agent self-issuance + agent→agent exchange work; human→agent
-      # needs AIM_TRUSTED_ISSUERS pointed at a Logto/Kanidm pub key).
+      # needs AIM_TRUSTED_ISSUERS pointed at a peer OIDC IdP's pub key).
       AIM_OAUTH_RATE_PER_MIN: "120"
       RUST_LOG: "info,aim_server=debug,aim_broker=debug,aim_issuer=debug,aim_core=debug"
     volumes:

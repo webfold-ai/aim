@@ -21,9 +21,15 @@ pub const MAX_TOKEN_TTL_SECONDS: u64 = 300;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub enum Realm {
-    /// External humans authenticated via Logto.
+    /// External humans authenticated via a peer customer-facing OIDC
+    /// IdP (the issuer URL → `Customer` mapping is operator-controlled
+    /// config; AIM is vendor-agnostic about which product fills the
+    /// role).
     Customer,
-    /// Internal humans authenticated via Kanidm.
+    /// Internal humans / workforce authenticated via a peer
+    /// workforce-facing OIDC IdP. As with `Customer`, the
+    /// issuer-to-realm mapping is config; AIM doesn't care which
+    /// directory backs it.
     Operator,
     /// Non-human identity issued by AIM.
     Agent,
