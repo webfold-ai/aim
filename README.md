@@ -79,8 +79,12 @@ Apache-2.0. Matches upstream.
 
 ## Status
 
-🚧 **Pre-alpha.** Repo seeded; upstream not yet imported. See
-`docs/ROADMAP.md` (TBD) for the import sequence.
+**v0.1.0 cut in progress.** Rust port is feature-complete across
+Phases 1–5 (`docs/ROADMAP.md`); release pipeline + supply-chain CI
+landed in PR #2. The Go upstream source was vendored as a
+`git subtree` during the porting work and removed once the port
+reached feature parity — see `NOTICE.md` for attribution and
+`docs/UPSTREAM-IMPORT.md` for the historical note.
 
 ## Related repos
 

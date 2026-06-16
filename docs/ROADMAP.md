@@ -11,7 +11,7 @@ Complexity: S (≤ 1 day), M (1–3 days), L (3–7 days).
 
 | Phase | State | Notes |
 |---|---|---|
-| 0 — Workspace + upstream import | ✅ done | `git subtree` of `highflame-ai/zeroid` (Go) at `upstream/zeroid`, excluded from the Cargo workspace. Go→Rust semantic fork. |
+| 0 — Workspace + upstream import | ✅ done (subtree removed) | `git subtree` of `highflame-ai/zeroid` (Go) was vendored at `upstream/zeroid/` from 2026-05-09 to 2026-06-16 as porting reference, then removed once the Rust port reached feature parity. Attribution in `NOTICE.md`; Go→Rust semantic fork. |
 | 1 — `aim-core` primitives | ✅ done | `Claims`/`Realm`/`DelegationStep`/`ActChain`, `KeyStore`/`FileKeyStore`, RFC-7517 `Jwks`, RFC-7638 `kid`, `JwtSigner` (ES256), `InMemoryIdempotency`. 45 tests. |
 | 2 — `aim-issuer` + `/agents/{id}/tokens` | ✅ done | `Attestor` + `StubAttestor`, `DefaultIssuer`, `aim-server` route, OIDC discovery, `/healthz`, JWKS. |
 | 3 — `aim-broker` + `/oauth/token` | ✅ done | RFC 8693 token-exchange grant: all 15 §-behaviours, V1–V5 vectors. `TokenVerifier`/`InMemoryVerifier`, `MayActChecker`/`AllowAllMayActChecker`, cross-realm gate, depth cap, actor-token + jti-replay, scope attenuation. |
@@ -23,26 +23,20 @@ Complexity: S (≤ 1 day), M (1–3 days), L (3–7 days).
 
 ---
 
-## Phase 0 — Workspace + upstream import (S)
+## Phase 0 — Workspace + upstream import (S) — historical
 
-**Goal**: clean `cargo check --workspace` on an empty AIM with
-upstream history preserved.
+**Originally**: subtree-import `highflame-ai/zeroid` under
+`upstream/zeroid/` as porting reference.
 
-- [ ] `git subtree add --prefix=upstream/zeroid https://github.com/highflame-ai/zeroid main --squash`
-  *(see `UPSTREAM-IMPORT.md` for the full sequence; squash to keep our
-  history compact while the `upstream` remote retains full provenance)*
-- [ ] Inspect `upstream/zeroid/Cargo.toml`. Identify which upstream
-  crates we vendor and which we reimplement.
-- [ ] Workspace `Cargo.toml` already in place (this PR). Add empty
-  `crates/aim-core/`, `crates/aim-issuer/`, `crates/aim-broker/`,
-  `crates/aim-server/` skeletons.
-- [ ] `.github/workflows/ci.yml`: cargo fmt + clippy + test on each
-  crate, all-features matrix.
-- [ ] `deny.toml` with the same advisory ignore list as ferrousgate
-  (`docs/ISSUES.md` § "Transitive RustSec advisories").
+**Now (post-port)**: the subtree was removed once the Rust port
+reached feature parity (Phases 1–5). The original Phase 0 acceptance
+criteria (`cargo check --workspace` clean, clippy clean) hold against
+the post-removal tree — `workspace.exclude = ["upstream/zeroid"]` no
+longer exists in `Cargo.toml`.
 
-**Acceptance**: `cargo check --workspace` clean. `cargo clippy
---workspace --all-targets -- -D warnings` clean.
+Upstream provenance is preserved via `NOTICE.md` attribution and the
+removal commit's parent retains the last-vendored snapshot
+(`highflame-ai/zeroid@8843988`).
 
 ---
 

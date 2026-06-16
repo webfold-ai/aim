@@ -16,8 +16,7 @@ FROM rust:1.82-slim-bookworm AS builder
 # slim image already has a C toolchain for the few crates that need it.
 WORKDIR /build
 
-# Copy the workspace. `upstream/zeroid` is excluded from the Cargo
-# workspace and is .dockerignore'd, so it's not in the context.
+# Copy the workspace.
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 
