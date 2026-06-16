@@ -112,7 +112,8 @@ mod tests {
 
     #[test]
     fn anthropic_and_github_keys() {
-        let t = "key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA and ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA00";
+        let t =
+            "key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA and ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA00";
         let r = red(t);
         assert!(!r.contains("sk-ant-api03-A"));
         assert!(!r.contains("ghp_A"));

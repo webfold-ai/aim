@@ -52,7 +52,12 @@ async fn main() -> anyhow::Result<()> {
     // `path:line  ENTITY_TYPE`, and exits non-zero if any credential is found (CI gate). The
     // sovereign trufflehog/gitleaks replacement — same detectors as the redact API.
     if std::env::args().nth(1).as_deref() == Some("scan") {
-        return run_scan(std::env::args().skip(2).filter(|a| !a.starts_with('-')).collect());
+        return run_scan(
+            std::env::args()
+                .skip(2)
+                .filter(|a| !a.starts_with('-'))
+                .collect(),
+        );
     }
     let otel = init_telemetry();
 
@@ -147,6 +152,7 @@ fn init_telemetry() -> Option<opentelemetry_sdk::trace::TracerProvider> {
 
 /// `pii-svc --stdin`: read all of stdin, redact via [`Engine::from_env`], print `redacted_text` to
 /// stdout and a `{entity_type: count}` summary to stderr. Exit non-zero only on I/O failure.
+#[allow(clippy::print_stdout, clippy::print_stderr)]
 fn redact_stdin() -> anyhow::Result<()> {
     use std::collections::BTreeMap;
     use std::io::{Read as _, Write as _};
@@ -170,7 +176,14 @@ fn redact_stdin() -> anyhow::Result<()> {
 /// `pii-svc scan [PATH...]` — walk the paths (default `.`), redact-scan each UTF-8 file via
 /// [`Engine::from_env`], print `path:line  ENTITY_TYPE [SECRET]` per finding + a summary to stderr.
 /// Exits `1` if any credential (`API_KEY`/`PRIVATE_KEY`/`JWT`/`SECRET`) is found — the CI gate.
+#[allow(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::items_after_statements,
+    clippy::unnecessary_wraps
+)]
 fn run_scan(mut paths: Vec<String>) -> anyhow::Result<()> {
+    const SECRET_TYPES: &[&str] = &["API_KEY", "PRIVATE_KEY", "JWT", "SECRET"];
     use std::collections::BTreeMap;
     if paths.is_empty() {
         paths.push(".".to_owned());
@@ -180,15 +193,20 @@ fn run_scan(mut paths: Vec<String>) -> anyhow::Result<()> {
     for p in &paths {
         collect_files(std::path::Path::new(p), &mut files);
     }
-    const SECRET_TYPES: &[&str] = &["API_KEY", "PRIVATE_KEY", "JWT", "SECRET"];
     let (mut total, mut secret_hits) = (0usize, 0usize);
     let mut by_type: BTreeMap<String, usize> = BTreeMap::new();
     for f in &files {
-        let Ok(bytes) = std::fs::read(f) else { continue };
-        let Ok(text) = String::from_utf8(bytes) else { continue }; // skip binary
+        let Ok(bytes) = std::fs::read(f) else {
+            continue;
+        };
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        }; // skip binary
         let resp = engine.redact(&text);
         for fd in &resp.findings {
-            let line = text.get(..fd.start).map_or(1, |s| s.bytes().filter(|&b| b == b'\n').count() + 1);
+            let line = text
+                .get(..fd.start)
+                .map_or(1, |s| s.bytes().filter(|&b| b == b'\n').count() + 1);
             let is_secret = SECRET_TYPES.contains(&fd.entity_type.as_str());
             secret_hits += usize::from(is_secret);
             total += 1;
@@ -202,7 +220,10 @@ fn run_scan(mut paths: Vec<String>) -> anyhow::Result<()> {
             );
         }
     }
-    eprintln!("scanned {} files — {total} findings {by_type:?}", files.len());
+    eprintln!(
+        "scanned {} files — {total} findings {by_type:?}",
+        files.len()
+    );
     if secret_hits > 0 {
         eprintln!("FAIL: {secret_hits} credential finding(s)");
         std::process::exit(1);
@@ -213,7 +234,15 @@ fn run_scan(mut paths: Vec<String>) -> anyhow::Result<()> {
 /// Recursively collect scannable files, skipping VCS/build/dep noise and files > 5 MB.
 fn collect_files(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     const SKIP: &[&str] = &[
-        ".git", "target", "node_modules", ".venv", "venv", "dist", "build", ".next", "__pycache__",
+        ".git",
+        "target",
+        "node_modules",
+        ".venv",
+        "venv",
+        "dist",
+        "build",
+        ".next",
+        "__pycache__",
     ];
     if p.is_dir() {
         let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");

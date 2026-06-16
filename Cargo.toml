@@ -8,13 +8,22 @@ members = ["crates/*"]
 #   pii-svc  — the axum HTTP server binary: GET /healthz, POST /redact, optional bearer auth.
 
 [workspace.package]
+version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["TWN Systems / Tasmanian Cloud"]
 rust-version = "1.82"
+repository = "https://github.com/sanguinehost/pii-svc"
+homepage = "https://github.com/sanguinehost/pii-svc"
 
 [workspace.dependencies]
-pii-core = { path = "crates/pii-core", default-features = false }
+# `version` alongside `path` so `cargo publish` resolves the dep against
+# crates.io while local dev still uses the in-tree path.
+pii-core = { path = "crates/pii-core", version = "0.1.0", default-features = false }
+pii-client = { path = "crates/pii-client", version = "0.1.0", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+thiserror = "2"
+url = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time"] }
 axum = "0.7"
 serde = { version = "1", features = ["derive"] }

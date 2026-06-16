@@ -1,0 +1,43 @@
+name: semgrep
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 6 * * 1'
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  semgrep:
+    name: semgrep ci
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    if: (github.actor != 'dependabot[bot]')
+    steps:
+      - uses: actions/checkout@v4
+
+      # Default config — Semgrep's curated security + correctness rules for
+      # Rust, plus the secrets + ci rule packs. Output SARIF for upload.
+      - name: semgrep scan
+        env:
+          SEMGREP_RULES: >-
+            p/default
+            p/rust
+            p/secrets
+            p/ci
+            p/owasp-top-ten
+        run: |
+          semgrep ci --sarif --output=semgrep.sarif || true
+          # `semgrep ci` exits non-zero on findings; we still want the SARIF
+          # uploaded for the security tab so the gate happens there.
+
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep

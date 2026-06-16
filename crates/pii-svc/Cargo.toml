@@ -1,11 +1,13 @@
 [package]
 name = "pii-svc"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 rust-version.workspace = true
-description = "Sovereign Rust PII detection/redaction HTTP service — a drop-in self-hosted backend for pademelon's {text} -> {redacted_text, findings} contract."
+repository.workspace = true
+homepage.workspace = true
+description = "Sovereign Rust PII detection/redaction HTTP service — POST /redact + GET /healthz. Drop-in self-hosted backend for the pademelon contract."
 publish = false
 
 [features]

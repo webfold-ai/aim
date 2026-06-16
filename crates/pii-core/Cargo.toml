@@ -1,11 +1,16 @@
 [package]
 name = "pii-core"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 rust-version.workspace = true
-description = "PII detection/redaction core: deterministic regex+checksum (AU TFN/ABN/Medicare, Luhn, email/IP/phone) + a GLiNER-PII contextual NER pass via gline-rs, span-merge, and the pademelon wire types."
+repository.workspace = true
+homepage.workspace = true
+description = "PII detection/redaction core: deterministic regex+checksum (AU TFN/ABN/Medicare, Luhn, email/IP/phone), credential/secret detection, identity denylist, and a GLiNER-PII contextual NER pass via gline-rs. Also exposes the pii-svc HTTP wire types."
+keywords = ["pii", "redaction", "gdpr", "privacy", "nlp"]
+categories = ["text-processing", "web-programming"]
+readme = "../../README.md"
 
 [features]
 # `ner` pulls in gline-rs + orp + hf-hub (ONNX runtime, model download). On by default; build
