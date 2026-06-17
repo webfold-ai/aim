@@ -1,0 +1,50 @@
+name: helm
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "charts/**"
+      - ".github/workflows/helm.yml"
+  pull_request:
+    paths:
+      - "charts/**"
+      - ".github/workflows/helm.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lint-template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: helm lint (defaults + CI permutations)
+        run: |
+          helm lint charts/pii-svc
+          for f in charts/pii-svc/ci/*-values.yaml; do
+            echo "== lint $f =="
+            helm lint charts/pii-svc -f "$f"
+          done
+
+      - name: helm template (render all permutations)
+        run: |
+          helm template pii-svc charts/pii-svc >/dev/null
+          for f in charts/pii-svc/ci/*-values.yaml; do
+            echo "== template $f =="
+            helm template pii-svc charts/pii-svc -f "$f" >/dev/null
+          done
+
+      - name: kubeconform (k8s schema validation; CRDs skipped)
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          for f in charts/pii-svc/ci/*-values.yaml; do
+            echo "== kubeconform $f =="
+            helm template pii-svc charts/pii-svc -f "$f" \
+              | ./kubeconform -strict -ignore-missing-schemas -summary
+          done

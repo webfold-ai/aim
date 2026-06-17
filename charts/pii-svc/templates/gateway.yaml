@@ -1,0 +1,21 @@
+{{- if and .Values.gateway.enabled .Values.gateway.create }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ include "pii-svc.fullname" . }}
+  labels:
+    {{- include "pii-svc.labels" . | nindent 4 }}
+spec:
+  gatewayClassName: {{ required "gateway.gatewayClassName is required when gateway.create=true" .Values.gateway.gatewayClassName }}
+  listeners:
+    {{- if .Values.gateway.listeners }}
+    {{- toYaml .Values.gateway.listeners | nindent 4 }}
+    {{- else }}
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+    {{- end }}
+{{- end }}

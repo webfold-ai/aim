@@ -1,0 +1,45 @@
+{{- if .Values.gateway.enabled }}
+{{- if and (not .Values.gateway.create) (not .Values.gateway.parentRefs) }}
+{{- fail "gateway.enabled=true requires gateway.parentRefs (the Gateway to attach the HTTPRoute to) or gateway.create=true. See charts/pii-svc/values.yaml, or set gateway.enabled=false for a Service-only install." }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "pii-svc.fullname" . }}
+  labels:
+    {{- include "pii-svc.labels" . | nindent 4 }}
+  {{- with .Values.gateway.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- if .Values.gateway.create }}
+    - name: {{ include "pii-svc.fullname" . }}
+    {{- else }}
+    {{- range .Values.gateway.parentRefs }}
+    - name: {{ required "gateway.parentRefs[].name is required" .name }}
+      {{- with .namespace }}
+      namespace: {{ . }}
+      {{- end }}
+      {{- with .sectionName }}
+      sectionName: {{ . }}
+      {{- end }}
+      {{- with .port }}
+      port: {{ . }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
+  {{- with .Values.gateway.hostnames }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ .Values.gateway.pathPrefix | default "/" | quote }}
+      backendRefs:
+        - name: {{ include "pii-svc.fullname" . }}
+          port: {{ .Values.service.port }}
+{{- end }}
