@@ -37,12 +37,19 @@ impl Span {
     }
 }
 
-/// Drop empty/out-of-range spans, sort by `start` (longer span wins ties), then keep only spans
-/// that don't overlap one already kept. Result is sorted by `start` and non-overlapping.
+/// Drop empty/out-of-range spans, then keep a non-overlapping set. On overlap the winner is, in
+/// order: earlier start, then **higher score** (a checksum-validated hit beats a looser regex hit
+/// at the same place — e.g. an AU Medicare number over a NANP-shaped phone match), then longer
+/// span. Result is sorted by `start` and non-overlapping.
 #[must_use]
 pub fn merge_spans(mut spans: Vec<Span>, text_len: usize) -> Vec<Span> {
     spans.retain(|s| s.start < s.end && s.end <= text_len);
-    spans.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
+    spans.sort_by(|a, b| {
+        a.start
+            .cmp(&b.start)
+            .then(b.score.total_cmp(&a.score))
+            .then(b.end.cmp(&a.end))
+    });
     let mut kept: Vec<Span> = Vec::with_capacity(spans.len());
     for s in spans {
         if kept.last().is_none_or(|last| s.start >= last.end) {
