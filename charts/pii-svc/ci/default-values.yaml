@@ -1,0 +1,4 @@
+# CI permutation: the default deterministic tier with a token set.
+# Renders Deployment + Service + ConfigMap + Secret + ServiceAccount + PDB.
+auth:
+  token: "ci-test-token-not-a-real-secret"

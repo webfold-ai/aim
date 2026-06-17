@@ -1,0 +1,26 @@
+apiVersion: v2
+name: pii-svc
+description: >-
+  Sovereign Rust PII detection & redaction service — highly-available Kubernetes
+  deployment with Gateway API (HTTPRoute) exposure, HPA, PodDisruptionBudget and
+  hardened pod security defaults.
+type: application
+# Chart version — bump on chart changes (SemVer, independent of appVersion).
+version: 0.1.0
+# The pii-svc release this chart tracks (the default image tag).
+appVersion: "0.1.0"
+home: https://github.com/sanguinehost/pii-svc
+sources:
+  - https://github.com/sanguinehost/pii-svc
+keywords:
+  - pii
+  - redaction
+  - privacy
+  - security
+  - secrets
+  - gateway-api
+maintainers:
+  - name: pii-svc maintainers
+    url: https://github.com/sanguinehost/pii-svc
+annotations:
+  category: Security

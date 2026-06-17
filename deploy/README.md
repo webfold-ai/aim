@@ -4,6 +4,9 @@ Same shape as `databend-deploy/deploy/` and `lakehouse-deploy/deploy/` — `tofu
 `ansible` puts the stack on it. (You can also skip both and just `cargo run -p pii-svc` or
 `docker compose up -d --build` by hand — see `../README.md`.)
 
+**For Kubernetes**, use the Helm chart in [`../charts/pii-svc/`](../charts/pii-svc/)
+instead — this `deploy/` is the single-VM (Docker Compose) path.
+
 ```
 deploy/tofu/      OpenTofu — a Proxmox VM (clones a cloud-init template; cloud-init installs Docker)
                   + optionally a Cloudflare R2 bucket (not needed — pii-svc is stateless).

@@ -1,0 +1,203 @@
+# Default values for pii-svc.
+# This is a YAML-formatted file. Every key a template references is defined here.
+
+# -- Number of replicas (ignored when autoscaling.enabled). 2+ for HA.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/sanguinehost/pii-svc
+  # -- Image tag. Empty -> Chart.appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# -- Secrets for pulling from a private registry, e.g. [{name: ghcr-creds}].
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# -- Pod-level security context. The image already runs as uid 10001.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context. Root FS is read-only; /tmp (and the model
+# cache when NER is on) are mounted writable.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 7780
+  annotations: {}
+
+# ---------------------------------------------------------------------------
+# Detection config — surfaced to the container as PII_* env (see ConfigMap).
+# Defaults to the deterministic tier: fast, fully offline, trivially HA. Turn
+# NER on for the contextual GLiNER pass (adds a model download at startup).
+# ---------------------------------------------------------------------------
+config:
+  port: 7780
+  # -- Run the deterministic regex+checksum+intl+secrets pass (PII_REGEX).
+  regex: true
+  ner:
+    # -- Contextual GLiNER NER pass (PII_NER). Off by default — see modelCache
+    # and bump resources/probes.startup when enabling.
+    enabled: false
+    # -- Hugging Face repo for the GLiNER-PII model (PII_MODEL_ID).
+    modelId: "knowledgator/gliner-pii-base-v1.0"
+  resonance:
+    # -- Opt-in additive high-entropy SECRET detector (PII_RESONANCE).
+    enabled: false
+    # -- Path (in-container) to a representative prose corpus (PII_RESONANCE_PROSE).
+    prosePath: ""
+  identity:
+    # -- Identity-denylist pass (PII_IDENTITY); idle until terms/file are set.
+    enabled: true
+    # -- Inline ';'-separated denylist terms (PII_IDENTITY_TERMS).
+    terms: ""
+  # -- tracing EnvFilter (RUST_LOG).
+  logLevel: "info"
+  # -- Arbitrary extra env entries, e.g. [{name: PII_LABELS, value: "..."}].
+  extraEnv: []
+
+# -- Bearer token for POST /redact (PII_SVC_TOKEN). Set it (or use existingSecret)
+# to require `Authorization: Bearer <token>`. Empty -> the endpoint is OPEN.
+auth:
+  token: ""
+
+# -- Use an existing Secret (keys: PII_SVC_TOKEN and/or HF_TOKEN) instead of
+# having the chart create one from auth.token / hfToken.
+existingSecret: ""
+
+# -- Hugging Face token (HF_TOKEN) — only for gated models / HF rate limits.
+hfToken: ""
+
+# -- Model cache (only mounted when config.ner.enabled).
+#    emptyDir: per-pod, re-downloads on (re)start. pvc: needs RWX to share across
+#    replicas — with RWO + >1 replica each pod needs its own PVC.
+modelCache:
+  type: emptyDir # emptyDir | pvc
+  sizeLimit: "2Gi"
+  pvc:
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: "5Gi"
+
+# -- Resources. Sized for the deterministic tier; NER needs ~1–2Gi memory and
+# more CPU — raise these when config.ner.enabled.
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: "1"
+    memory: 256Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 80
+
+# -- PodDisruptionBudget — keeps the service up through node drains/upgrades.
+pdb:
+  enabled: true
+  minAvailable: 1
+  maxUnavailable: ""
+
+# -- Zero-downtime rolling updates.
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 0
+    maxSurge: 1
+
+# -- HTTP probes. The startup probe budget (failureThreshold × periodSeconds)
+# must cover a cold model download when NER is on (30 × 10s = 5min default).
+probes:
+  startup:
+    failureThreshold: 30
+    periodSeconds: 10
+  liveness:
+    periodSeconds: 20
+    failureThreshold: 3
+  readiness:
+    periodSeconds: 10
+    failureThreshold: 3
+
+# -- Scheduling. affinity empty -> the chart injects soft pod-anti-affinity
+# (spread replicas across hosts). Set topologySpreadConstraints for zone spread.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+# ---------------------------------------------------------------------------
+# North–south exposure.
+# ---------------------------------------------------------------------------
+# Kubernetes Gateway API (gateway.networking.k8s.io) — the intended edge.
+# Opt-in (like any ingress/gateway): set enabled=true + parentRefs (or create=true).
+gateway:
+  enabled: false
+  annotations: {}
+  # -- Attach the HTTPRoute to existing Gateway(s). REQUIRED unless create=true.
+  #    e.g. [{name: public-gw, namespace: gateway-system, sectionName: https}]
+  parentRefs: []
+  # -- Hostnames for the route, e.g. [pii.example.com].
+  hostnames: []
+  # -- Matched path prefix.
+  pathPrefix: /
+  # -- Also have the chart create a Gateway (needs gatewayClassName). Most
+  # clusters share one Gateway across apps, so this defaults off.
+  create: false
+  gatewayClassName: ""
+  # -- Override the created Gateway's listeners (defaults to HTTP:80, Same ns).
+  listeners: []
+
+# Classic Ingress — off by default; enable instead of (or alongside) Gateway API.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: pii-svc.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Optional NetworkPolicy. ingress.from empty -> allow all sources to the http
+# port. egress.enabled with empty rules = deny-all egress (will break the model
+# download / OTEL) — fill rules when enabling.
+networkPolicy:
+  enabled: false
+  ingress:
+    from: []
+  egress:
+    enabled: false
+    rules: []
+
+# OpenTelemetry — set endpoint to also export spans (OTLP/HTTP). The service has
+# no Prometheus /metrics endpoint yet, so no ServiceMonitor is shipped.
+otel:
+  endpoint: ""
+  serviceName: "pii-svc"

@@ -1,0 +1,17 @@
+{{- if and .Values.config.ner.enabled (eq .Values.modelCache.type "pvc") }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "pii-svc.fullname" . }}-model
+  labels:
+    {{- include "pii-svc.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.modelCache.pvc.accessModes | nindent 4 }}
+  {{- with .Values.modelCache.pvc.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.modelCache.pvc.size | quote }}
+{{- end }}

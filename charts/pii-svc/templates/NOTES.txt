@@ -1,0 +1,35 @@
+pii-svc ({{ include "pii-svc.fullname" . }}) is deployed in namespace {{ .Release.Namespace }}.
+
+Detection tier: {{ if .Values.config.ner.enabled }}deterministic + GLiNER NER{{ else }}deterministic (regex + checksum + intl IDs + secrets){{ end }}{{ if .Values.config.resonance.enabled }} + resonance{{ end }}
+Availability:   {{ if .Values.autoscaling.enabled }}HPA {{ .Values.autoscaling.minReplicas }}–{{ .Values.autoscaling.maxReplicas }} replicas{{ else }}{{ .Values.replicaCount }} replica(s){{ end }} · PDB {{ if .Values.pdb.enabled }}on{{ else }}off{{ end }}
+
+In-cluster address:
+  http://{{ include "pii-svc.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+
+Smoke test (port-forward):
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pii-svc.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+  curl localhost:{{ .Values.service.port }}/healthz
+  curl -s localhost:{{ .Values.service.port }}/redact -H 'content-type: application/json' \
+    -d '{"text":"email jane.doe@example.com SSN 078-05-1120"}'{{ if include "pii-svc.hasSecret" . }} \
+    -H "authorization: Bearer <your PII_SVC_TOKEN>"{{ end }} | jq
+{{ if .Values.gateway.enabled }}
+Gateway API (HTTPRoute) is ENABLED.
+{{- if .Values.gateway.create }}
+  A Gateway "{{ include "pii-svc.fullname" . }}" (gatewayClassName: {{ .Values.gateway.gatewayClassName }}) was created.
+{{- else }}
+  Attached to Gateway(s): {{ range $i, $p := .Values.gateway.parentRefs }}{{ if $i }}, {{ end }}{{ $p.name }}{{ if $p.namespace }}/{{ $p.namespace }}{{ end }}{{ end }}
+{{- end }}
+{{- with .Values.gateway.hostnames }}
+  Hostnames: {{ join ", " . }}
+{{- end }}
+{{- else }}
+Gateway API is disabled. To expose pii-svc through your cluster Gateway:
+  --set gateway.enabled=true \
+  --set gateway.parentRefs[0].name=<your-gateway> \
+  --set gateway.parentRefs[0].namespace=<gateway-namespace> \
+  --set 'gateway.hostnames[0]=pii.example.com'
+{{- end }}
+{{ if not (include "pii-svc.hasSecret" .) }}
+WARNING: PII_SVC_TOKEN is not set — POST /redact is OPEN. Set `auth.token`
+(or point `existingSecret` at a Secret with PII_SVC_TOKEN) before exposing it.
+{{- end }}

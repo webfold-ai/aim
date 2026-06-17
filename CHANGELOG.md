@@ -9,6 +9,16 @@ release.
 
 ### Added
 
+- `charts/pii-svc/` — Helm chart for a highly-available Kubernetes deployment:
+  Gateway API (`HTTPRoute`) exposure, HorizontalPodAutoscaler, PodDisruptionBudget,
+  soft pod-anti-affinity, and hardened pod-security defaults (non-root, read-only
+  root FS, dropped capabilities). `.github/workflows/helm.yml` lints and renders it.
+- International identifier detection (`pii-core::intl`) — ~30 locales, checksum-
+  validated where a public algorithm exists (ISO 7064 / Verhoeff / Luhn / mod-11 /
+  mod-97), context-gated where none does. IPv6 and US/E.164 phone added to the
+  deterministic pass.
+- The resonance web (`pii-core::resonance`, opt-in via `PII_RESONANCE`) — the
+  prose-membership detector; see [`docs/RESONANCE.md`](docs/RESONANCE.md).
 - `crates/pii-client` — async Rust SDK for the `/redact` HTTP API. Shares the
   wire types with `pii-core` so callers get the same `Finding` /
   `RedactResponse` shape the server emits.
@@ -33,6 +43,8 @@ release.
 - README rewritten as a standalone introduction. The pademelon integration is
   now one section under "Integrations" rather than the framing of the whole
   project.
+- README and `openapi.yaml` updated to document the international-ID coverage
+  (`pii-core::intl`) and the Kubernetes / Helm deployment path.
 
 ## [0.1.0] — unreleased
 
