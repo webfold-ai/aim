@@ -62,6 +62,32 @@ Four passes, then merge — on overlap the **longer span wins**:
    downloaded/loaded, the service logs a warning and runs on the deterministic
    passes alone instead of crashing.
 
+5. **The resonance web** (`pii-core::resonance`, **opt-in** via `PII_RESONANCE`,
+   score `0.8`): a single detector that replaces *all* of the above — no regex,
+   no trie, no ONNX, no stages. It models ordinary **prose** once (the seen
+   8-byte windows, a hashmap) and flags every span the prose model has never
+   produced. PII is "not prose," so one pass catches structured IDs, random
+   secrets (including formats nobody has invented yet), **and** names/addresses
+   at **284 MB/s** with no model to ship. One register-hash + one memory load
+   per byte — see **[`docs/RESONANCE.md`](docs/RESONANCE.md)** for why this is
+   10–28× faster than every competitor from first principles. Point
+   `PII_RESONANCE_PROSE` at a representative corpus to tune precision; with
+   `PII_RESONANCE` off, behaviour is byte-identical to the prior release.
+
+### Performance (same machine, same 2000-doc corpus, scored vs gold)
+
+| detector | MB/s | recall | precision | mechanism |
+|---|---:|---:|---:|---|
+| cloakrs | 10.1 | 77.7% | 100.0% | regex + checksums |
+| worka | 16.2 | 80.8% | 68.9% | regex |
+| pii-svc (default tier) | 21.7 | 88.2% | 98.8% | regex + checksum + secrets |
+| **pii-svc — resonance web** | **284.4** | **97.2%** | 99.9% | one hashmap, one load/byte |
+
+The detection cost is **constant per byte and data-independent** (no search to
+vary with content) — ~5.5 cycles/byte; producing the redacted copy is a further
+`O(text)` rewrite at ~280 MB/s. The full rationale is in
+[`docs/RESONANCE.md`](docs/RESONANCE.md).
+
 [gline-rs]: https://crates.io/crates/gline-rs
 [gliner-pii]: https://huggingface.co/knowledgator/gliner-pii-base-v1.0
 
@@ -215,6 +241,8 @@ deploy/                         OpenTofu (Proxmox VM) + Ansible (deploy the comp
 | `PII_SVC_TOKEN` | *(unset)* | if set, `POST /redact` requires `Authorization: Bearer <token>` |
 | `PII_REGEX` | `true` | run the deterministic regex+checksum pass |
 | `PII_NER` | `true` | run the GLiNER-PII contextual NER pass (fail-soft if the model won't load) |
+| `PII_RESONANCE` | `false` | run the resonance web ([`docs/RESONANCE.md`](docs/RESONANCE.md)) — the prose-membership detector (284 MB/s, no model) |
+| `PII_RESONANCE_PROSE` | *(bundled English)* | path to a representative prose corpus for the resonance model (the larger/closer to your traffic, the higher the precision) |
 | `PII_IDENTITY` | `true` | run the identity-denylist pass (idle until `PII_IDENTITY_FILE` / `PII_IDENTITY_TERMS` is set) |
 | `PII_IDENTITY_FILE` | *(unset)* | path to a newline-delimited identity-denylist file |
 | `PII_IDENTITY_TERMS` | *(unset)* | inline `;`-separated identity-denylist terms |

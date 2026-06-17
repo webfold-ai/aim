@@ -19,10 +19,13 @@
 //!
 //! The catch-all entry point is [`redact`].
 
+pub mod hash;
 pub mod identity;
+pub mod intl;
 pub mod merge;
 pub mod ner;
 pub mod regex_pass;
+pub mod resonance;
 pub mod secrets;
 pub mod types;
 
@@ -33,6 +36,7 @@ pub use types::{Finding, RedactRequest, RedactResponse};
 
 /// Which passes to run. Built from the process environment by [`Engine::from_env`].
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)] // a config of independent pass on/off flags
 pub struct PassConfig {
     /// Run the deterministic regex+checksum pass. Default `true`.
     pub regex: bool,
@@ -40,6 +44,10 @@ pub struct PassConfig {
     pub ner: bool,
     /// Run the deterministic identity-denylist pass (if a list is loaded). Default `true`.
     pub identity: bool,
+    /// Run the streaming **resonance** pass — the suffix-filtration GET ([`resonance`]) that finds
+    /// high-entropy secrets with no pattern list (alien-robust, catches unknown providers' keys).
+    /// Default `false`: it over-emits on any random token, so it is opt-in (`PII_RESONANCE`).
+    pub resonance: bool,
 }
 
 impl Default for PassConfig {
@@ -48,6 +56,7 @@ impl Default for PassConfig {
             regex: true,
             ner: true,
             identity: true,
+            resonance: false,
         }
     }
 }
@@ -60,16 +69,20 @@ pub struct Engine {
     passes: PassConfig,
     ner: Option<NerEngine>,
     identity: Option<IdentityList>,
+    resonance: Option<resonance::Model>,
 }
 
 impl Engine {
     /// Build from `PassConfig` + an already-loaded NER engine (or `None`) + identity denylist.
+    /// The resonance prose model is certified once here (the streaming law) iff `passes.resonance`.
     #[must_use]
     pub fn new(passes: PassConfig, ner: Option<NerEngine>, identity: Option<IdentityList>) -> Self {
+        let resonance = passes.resonance.then(resonance::Model::from_env);
         Self {
             passes,
             ner,
             identity,
+            resonance,
         }
     }
 
@@ -82,6 +95,13 @@ impl Engine {
             regex: env_flag("PII_REGEX", true),
             ner: env_flag("PII_NER", true),
             identity: env_flag("PII_IDENTITY", true),
+            resonance: env_flag("PII_RESONANCE", false),
+        };
+        let resonance = if passes.resonance {
+            tracing::info!("PII resonance pass enabled (suffix-filtration secret detection)");
+            Some(resonance::Model::from_env())
+        } else {
+            None
         };
         let identity = if passes.identity {
             if let Some(l) = IdentityList::from_env() {
@@ -116,6 +136,7 @@ impl Engine {
             passes,
             ner,
             identity,
+            resonance,
         }
     }
 
@@ -139,11 +160,20 @@ impl Engine {
         if self.passes.regex {
             spans.extend(regex_pass::scan(text));
             spans.extend(secrets::scan(text)); // credentials: API keys, PEM keys, JWTs, keyword=VALUE
+            spans.extend(intl::scan(text)); // international IDs: SSN, IBAN, URL, national IDs
         }
         if self.passes.identity {
             if let Some(idl) = &self.identity {
                 spans.extend(idl.scan(text));
             }
+        }
+        if let Some(model) = &self.resonance {
+            // the suffix-filtration GET: high-entropy spans the patterns miss (unknown secrets).
+            spans.extend(
+                resonance::scan_with(model, text)
+                    .into_iter()
+                    .map(|(s, e)| Span::at("SECRET", s, e, 0.8)),
+            );
         }
         if self.passes.ner {
             if let Some(ner) = &self.ner {
@@ -188,5 +218,50 @@ pub(crate) fn env_flag(key: &str, default: bool) -> bool {
             "1" | "true" | "yes" | "on"
         ),
         Err(_) => default,
+    }
+}
+
+#[cfg(test)]
+mod resonance_pass_tests {
+    use super::*;
+
+    /// The resonance pass catches a high-entropy secret with an **unknown** prefix — one the regex
+    /// provider list cannot match — demonstrating the alien-robust suffix-filtration GET, wired in.
+    #[test]
+    fn resonance_catches_unknown_prefix_secret() {
+        let cfg = PassConfig {
+            regex: true,
+            ner: false,
+            identity: false,
+            resonance: true,
+        };
+        let unknown_key = "zztok-9Qf2KpW7xN4mB1vR8cL3yH6dG0aJ5sT"; // no provider prefix in secrets.rs
+                                                                   // verbatim prose lead-in/-out (windows the bundled model has seen) around the unknown key
+        let text = format!(
+            "the operator recorded the following information for the file {unknown_key} before the change was applied"
+        );
+
+        // regex alone (no resonance) misses it — no known provider prefix
+        let regex_only = Engine::new(
+            PassConfig {
+                resonance: false,
+                ..cfg
+            },
+            None,
+            None,
+        );
+        assert!(
+            regex_only.redact(&text).findings.is_empty(),
+            "the regex provider list should not match an unknown-prefix key"
+        );
+
+        // with the resonance pass on, the high-entropy span is found
+        let with_res = Engine::new(cfg, None, None);
+        let hits = with_res.redact(&text).findings;
+        assert!(
+            hits.iter()
+                .any(|f| f.entity_type == "SECRET" && text[f.start..f.end].contains("9Qf2KpW7xN")),
+            "resonance should flag the unknown high-entropy secret, got {hits:?}"
+        );
     }
 }
