@@ -791,6 +791,274 @@ impl Regex {
     }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// THE TRANSITION TABLE — one (state, byte) → state GET, all patterns at once
+// ═══════════════════════════════════════════════════════════════════════════
+// The membership engine above verifies each candidate with `match_segs` — a
+// per-pattern walk, D of them per byte. The DFA below is the HashTrinity B/Map
+// face on the matcher: the patterns are subset-constructed into ONE transition
+// table, so advancing all of them is a single array GET per byte (the table IS
+// the dictionary `(state, byte) → state`). Word boundaries are start/end-only
+// in this corpus, so they are stripped from the automaton and checked at the
+// span ends instead — the DFA itself recognizes the \b-free shape.
+
+#[derive(Default, Clone)]
+struct NfaState {
+    eps: Vec<u32>,
+    cls: Vec<(Box<[bool; 256]>, u32)>,
+    accept: Vec<u32>, // the alternative ids that end at this state
+}
+
+fn add_nfa(nfa: &mut Vec<NfaState>) -> u32 {
+    nfa.push(NfaState::default());
+    (nfa.len() - 1) as u32
+}
+
+/// append the NFA for one consuming segment between `from` and the returned output state.
+fn build_seg(nfa: &mut Vec<NfaState>, from: u32, seg: &Seg) -> u32 {
+    match seg {
+        Seg::Lit(bytes) => {
+            let mut cur = from;
+            for &b in bytes {
+                let nx = add_nfa(nfa);
+                let mut m = Box::new([false; 256]);
+                m[b as usize] = true;
+                nfa[cur as usize].cls.push((m, nx));
+                cur = nx;
+            }
+            cur
+        }
+        Seg::Class { mask, min, max } => {
+            let mut cur = from;
+            for _ in 0..*min {
+                let nx = add_nfa(nfa);
+                nfa[cur as usize].cls.push((mask.clone(), nx));
+                cur = nx;
+            }
+            if *max == usize::MAX {
+                // unbounded: a self-loop on the post-min state, which is also the output
+                let m = mask.clone();
+                nfa[cur as usize].cls.push((m, cur));
+                cur
+            } else if *max > *min {
+                let end = add_nfa(nfa);
+                nfa[cur as usize].eps.push(end); // may stop once min is met
+                let mut c = cur;
+                for _ in *min..*max {
+                    let nx = add_nfa(nfa);
+                    nfa[c as usize].cls.push((mask.clone(), nx));
+                    nfa[nx as usize].eps.push(end);
+                    c = nx;
+                }
+                end
+            } else {
+                cur // exactly `min`
+            }
+        }
+        Seg::WordB => from, // zero-width; stripped, treated as ε
+    }
+}
+
+/// A subset-constructed DFA over a set of patterns: one `(state, byte) → state` table. State `0` is
+/// the dead state; the start state is `1`. Word boundaries are recorded per alternative and checked
+/// at the span ends by the caller (the patterns here carry `\b` only at start/end).
+pub struct Dfa {
+    trans: Vec<[u32; 256]>,
+    accepts: Vec<Vec<u32>>,
+    start_wb: Vec<bool>,
+    end_wb: Vec<bool>,
+    /// `gate[b]` = every alternative that can start with byte `b` requires a `\b` at its start. When
+    /// true, a position where `b` is NOT a word-start can begin no match, so the sweep skips the DFA
+    /// run entirely — the win on digit-dense input, where every interior digit is otherwise re-walked.
+    gate: Box<[bool; 256]>,
+    nalts: usize,
+}
+
+impl Dfa {
+    /// Compile a pattern list (each may carry top-level `|` alternatives) into one DFA. Alternative
+    /// ids are assigned in order, so they line up with a parallel action table the caller keeps.
+    pub fn compile(patterns: &[&str]) -> Result<Dfa, String> {
+        let mut nfa: Vec<NfaState> = vec![NfaState::default()]; // state 0 = global start
+        let mut start_wb = Vec::new();
+        let mut end_wb = Vec::new();
+        let mut any_start = [false; 256];
+        let mut all_wb = [true; 256];
+        let mut alt_id: u32 = 0;
+        for pat in patterns {
+            let (alts, _, _) = parse(pat)?;
+            for segs in alts {
+                let swb = matches!(segs.first(), Some(Seg::WordB));
+                start_wb.push(swb);
+                end_wb.push(matches!(segs.last(), Some(Seg::WordB)));
+                let fm = first_byte_mask(&segs);
+                for b in 0..256 {
+                    if fm[b] {
+                        any_start[b] = true;
+                        if !swb {
+                            all_wb[b] = false;
+                        }
+                    }
+                }
+                let astart = add_nfa(&mut nfa);
+                nfa[0].eps.push(astart);
+                let mut cur = astart;
+                for seg in segs.iter().filter(|s| !matches!(s, Seg::WordB)) {
+                    cur = build_seg(&mut nfa, cur, seg);
+                }
+                nfa[cur as usize].accept.push(alt_id);
+                alt_id += 1;
+            }
+        }
+        let (trans, accepts) = subset(&nfa);
+        let mut gate = Box::new([false; 256]);
+        for b in 0..256 {
+            gate[b] = any_start[b] && all_wb[b];
+        }
+        Ok(Dfa {
+            trans,
+            accepts,
+            start_wb,
+            end_wb,
+            gate,
+            nalts: alt_id as usize,
+        })
+    }
+
+    /// A never-matching DFA (dead + empty start state) — the infallible fallback.
+    #[must_use]
+    pub fn empty() -> Dfa {
+        Dfa {
+            trans: vec![[0u32; 256], [0u32; 256]],
+            accepts: vec![Vec::new(), Vec::new()],
+            start_wb: Vec::new(),
+            end_wb: Vec::new(),
+            gate: Box::new([false; 256]),
+            nalts: 0,
+        }
+    }
+
+    /// `true` if every alternative that can start with `b` requires a `\b` at its start — so a
+    /// position where `b` is not a word-start can begin no match and the DFA run can be skipped.
+    #[must_use]
+    #[inline]
+    pub fn must_be_word_start(&self, b: u8) -> bool {
+        self.gate[b as usize]
+    }
+
+    #[must_use]
+    pub fn alt_count(&self) -> usize {
+        self.nalts
+    }
+    /// `true` if some alternative's `\b`-stripped shape can begin with `b` (the start state's
+    /// transition exists) — the NB membership prefilter for the sweep's prose skip.
+    #[must_use]
+    pub fn can_start(&self, b: u8) -> bool {
+        self.trans[1][b as usize] != 0
+    }
+    #[must_use]
+    pub fn needs_start_wb(&self, alt: u32) -> bool {
+        self.start_wb[alt as usize]
+    }
+    #[must_use]
+    pub fn needs_end_wb(&self, alt: u32) -> bool {
+        self.end_wb[alt as usize]
+    }
+
+    /// Run the DFA anchored at `i`: one transition GET per byte advances **every** alternative at
+    /// once. Pushes `(alt, end)` for each pattern that accepts along the path (matches starting at
+    /// `i`); returns the longest accept end (for the caller's jump).
+    pub fn run_at(&self, hay: &[u8], i: usize, out: &mut Vec<(u32, usize)>) -> usize {
+        let n = hay.len();
+        let mut st = 1u32; // start
+        let mut pos = i;
+        let mut maxend = i;
+        loop {
+            for &alt in &self.accepts[st as usize] {
+                out.push((alt, pos));
+                if pos > maxend {
+                    maxend = pos;
+                }
+            }
+            if pos >= n {
+                break;
+            }
+            let nx = self.trans[st as usize][hay[pos] as usize];
+            if nx == 0 {
+                break; // dead
+            }
+            st = nx;
+            pos += 1;
+        }
+        maxend
+    }
+}
+
+/// the ε-closure of `set` (in place).
+fn eps_closure(nfa: &[NfaState], set: &mut std::collections::BTreeSet<u32>) {
+    let mut stack: Vec<u32> = set.iter().copied().collect();
+    while let Some(s) = stack.pop() {
+        for &e in &nfa[s as usize].eps {
+            if set.insert(e) {
+                stack.push(e);
+            }
+        }
+    }
+}
+
+/// subset-construct the DFA transition table + per-state accepts. State 0 = dead, state 1 = start.
+fn subset(nfa: &[NfaState]) -> (Vec<[u32; 256]>, Vec<Vec<u32>>) {
+    use std::collections::{BTreeSet, HashMap};
+    let mut start: BTreeSet<u32> = BTreeSet::new();
+    start.insert(0);
+    eps_closure(nfa, &mut start);
+
+    let mut trans: Vec<[u32; 256]> = vec![[0u32; 256], [0u32; 256]]; // 0 dead, 1 start
+    let mut accepts: Vec<Vec<u32>> = vec![Vec::new(), Vec::new()];
+    let mut sets: Vec<BTreeSet<u32>> = vec![BTreeSet::new(), start.clone()];
+    let mut map: HashMap<Vec<u32>, u32> = HashMap::new();
+    map.insert(start.iter().copied().collect(), 1);
+
+    let mut work = vec![1u32];
+    while let Some(sid) = work.pop() {
+        let set = sets[sid as usize].clone();
+        let mut acc: Vec<u32> = set
+            .iter()
+            .flat_map(|&s| nfa[s as usize].accept.iter().copied())
+            .collect();
+        acc.sort_unstable();
+        acc.dedup();
+        accepts[sid as usize] = acc;
+        for b in 0..256usize {
+            let mut next: BTreeSet<u32> = BTreeSet::new();
+            for &s in &set {
+                for (m, t) in &nfa[s as usize].cls {
+                    if m[b] {
+                        next.insert(*t);
+                    }
+                }
+            }
+            if next.is_empty() {
+                continue; // dead (stays 0)
+            }
+            eps_closure(nfa, &mut next);
+            let k: Vec<u32> = next.iter().copied().collect();
+            let nid = if let Some(&id) = map.get(&k) {
+                id
+            } else {
+                let id = trans.len() as u32;
+                map.insert(k, id);
+                trans.push([0u32; 256]);
+                accepts.push(Vec::new());
+                sets.push(next);
+                work.push(id);
+                id
+            };
+            trans[sid as usize][b] = nid;
+        }
+    }
+    (trans, accepts)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -818,6 +1086,48 @@ mod tests {
             spans(r"sk-ant-[A-Za-z0-9\-]{20,}", "k sk-ant-api03-AAAAAAAAAAAAAAAAAAAA z"),
             vec![(2, 35)]
         );
+    }
+
+    fn dfa_hits(pats: &[&str], hay: &str) -> Vec<(u32, usize, usize)> {
+        // (alt, start, end) for accepts whose \b conditions hold — the matcher's public contract.
+        let dfa = Dfa::compile(pats).unwrap();
+        let h = hay.as_bytes();
+        let mut hits = Vec::new();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < h.len() {
+            out.clear();
+            let me = dfa.run_at(h, i, &mut out);
+            for &(alt, end) in &out {
+                let sw = !dfa.needs_start_wb(alt) || wb(h, i);
+                let ew = !dfa.needs_end_wb(alt) || wb(h, end);
+                if sw && ew {
+                    hits.push((alt, i, end));
+                }
+            }
+            i = if me > i { me } else { i + 1 };
+        }
+        hits
+    }
+    fn wb(h: &[u8], p: usize) -> bool {
+        let w = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        let before = p > 0 && w(h[p - 1]);
+        let after = p < h.len() && w(h[p]);
+        before != after
+    }
+
+    #[test]
+    fn dfa_matches_shapes_and_boundaries() {
+        // alt 0 = US_SSN shape, alt 1 = a bare 6–18 digit run.
+        let pats = [r"\b\d{3}[ -]\d{2}[ -]\d{4}\b", r"\b\d{6,18}\b"];
+        let hits = dfa_hits(&pats, "ssn 123-45-6789 and 9876543210 end");
+        // the SSN matches alt 0 across its 11 chars
+        assert!(hits.iter().any(|&(a, s, e)| a == 0 && s == 4 && e == 15), "{hits:?}");
+        // the 10-digit run is alt 1 at its full \b-bounded length only
+        assert!(hits.iter().any(|&(a, _, e)| a == 1 && e == 30), "{hits:?}");
+        // a phone-shaped window embedded in a longer digit run is rejected by \b (start-anchored)
+        let emb = dfa_hits(&[r"\b\d{3}[ -]\d{2}[ -]\d{4}\b"], "x 9999123 45 6789 y");
+        assert!(emb.is_empty(), "embedded must not match, got {emb:?}");
     }
 
     #[test]

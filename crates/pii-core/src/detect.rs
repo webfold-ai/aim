@@ -39,7 +39,7 @@ use crate::intl::{
 };
 use crate::merge::Span;
 use crate::regex_pass::{abn_ok, luhn_ok, medicare_ok, tfn_ok};
-use crate::tmatch::Regex;
+use crate::tmatch::{Dfa, Regex};
 
 const CONTEXT_WINDOW: usize = 40;
 
@@ -68,9 +68,10 @@ enum Action {
         order: u16,
     },
     /// the canonical AU-ID groupings: strip separators, dispatch by digit count (the OLD `else if`).
-    AuGroup {
-        order: u16,
-    },
+    AuGroup { order: u16 },
+    /// a bare `\d{6,18}` run: dispatch by length through `by_len` (every AU + international ID that
+    /// is a plain digit run). The DFA recognizes the run; this fans it out by `end - start`.
+    DigitFamily,
 }
 
 /// One row of the combined-pattern table: a `tmatch` pattern (possibly several top-level `|`
@@ -103,7 +104,7 @@ fn lead_1to9(b: u8) -> bool {
 /// The assembled registry: one combined regex + its per-alternative actions, the bare-digit
 /// `by_len` carrier, the compiled context keyword matchers, and the `active[256]` union prefilter.
 struct Registry {
-    re: Option<Regex>,
+    dfa: Dfa,
     alt_action: Vec<Action>,
     by_len: Vec<Vec<DigitRec>>,
     contexts: Vec<Regex>,
@@ -297,7 +298,11 @@ fn registry() -> &'static Registry {
             Action::AuGroup { order: 103 },
         );
 
-        // ── assemble the combined regex + per-alternative action map ──
+        // the bare-digit family `\b\d{6,18}\b` is the last pattern; its accept fans out by run
+        // length through `by_len` (every plain-digit AU + international ID).
+        push(r"\b\d{6,18}\b", Action::DigitFamily);
+
+        // ── compile every pattern into ONE DFA + the per-alternative action map ──
         let mut patterns: Vec<&str> = Vec::with_capacity(rows.len());
         let mut alt_action: Vec<Action> = Vec::new();
         for row in &rows {
@@ -306,27 +311,22 @@ fn registry() -> &'static Registry {
                 alt_action.push(row.action);
             }
         }
-        // the patterns are static and known-good; on the impossible compile failure the sweep simply
-        // falls back to the byte validators (IPs, card, phone, credentials), never panicking.
-        let re = Regex::new(&patterns.join("|"));
-        if let Err(e) = &re {
-            tracing::error!(error = %e, "pii detect: combined pattern failed to compile");
-        }
-        let re = re.ok();
+        // the patterns are static and known-good; on the impossible compile failure the sweep
+        // matches nothing through the DFA and falls back to the byte validators, never panicking.
+        let dfa = Dfa::compile(&patterns).unwrap_or_else(|e| {
+            tracing::error!(error = %e, "pii detect: pattern set failed to compile");
+            Dfa::empty()
+        });
+        debug_assert_eq!(alt_action.len(), dfa.alt_count(), "action map must align with DFA alts");
 
-        // ── the active[256] union prefilter (NB membership): combined-pattern starts ∪ digits ∪
-        //    the byte-parser triggers (IPv4/card/AU-phone at digits & `+`/`(`/`0`, IPv6 at hex/`:`,
-        //    PEM at `-`, url-cred at `:`, assign at `:`/`=`). A byte not here begins nothing. ──
+        // ── the active[256] union prefilter (NB membership): every DFA start byte ∪ the byte-parser
+        //    triggers (IPv4/card/AU-phone at digits & `+`/`(`, IPv6 at hex/`:`, PEM `-`, url/assign
+        //    `:`/`=`). A byte not here begins nothing — the prose is skipped with one array read. ──
         let mut active = [false; 256];
-        if let Some(re) = &re {
-            for b in 0..=255u8 {
-                if re.may_start(b) {
-                    active[b as usize] = true;
-                }
+        for b in 0..=255u8 {
+            if dfa.can_start(b) {
+                active[b as usize] = true;
             }
-        }
-        for b in b'0'..=b'9' {
-            active[b as usize] = true; // by_len, IPv4, card, AU phone
         }
         for b in b'a'..=b'f' {
             active[b as usize] = true; // IPv6 hex
@@ -339,7 +339,7 @@ fn registry() -> &'static Registry {
         }
 
         Registry {
-            re,
+            dfa,
             alt_action,
             by_len,
             contexts,
@@ -596,8 +596,15 @@ fn context_hit(reg: &Registry, text: &str, start: usize, end: usize, idx: u16) -
     re.is_match(&win)
 }
 
-/// emit a combined-pattern hit `[i,end)` under `action`, into the ordered table.
-fn emit_pattern(
+/// a word boundary at position `p` — between a word and a non-word byte (out of range = non-word).
+fn wb_at(t: &[u8], p: usize) -> bool {
+    let before = p > 0 && is_word(t[p - 1]);
+    let after = p < t.len() && is_word(t[p]);
+    before != after
+}
+
+/// emit a DFA hit `[i,end)` for alternative `action`, into the ordered table.
+fn emit_action(
     reg: &Registry,
     text: &str,
     i: usize,
@@ -640,6 +647,25 @@ fn emit_pattern(
             };
             insert_with_ord(out, (order, i), Span::at(ty, i, end, 1.0), first_merge);
         }
+        Action::DigitFamily => {
+            // a bare `\d{len}` run — fan out by length through the dense-array `by_len` GET.
+            let len = end - i;
+            let Some(group) = reg.by_len.get(len) else {
+                return;
+            };
+            let first = s.as_bytes()[0];
+            for d in group {
+                if !(d.leading)(first) || !(d.validate)(s) {
+                    continue;
+                }
+                if let Some(c) = d.ctx {
+                    if !context_hit(reg, text, i, end, c) {
+                        continue;
+                    }
+                }
+                insert_with_ord(out, (d.order, i), Span::at(d.ty, i, end, d.score), first_merge);
+            }
+        }
     }
 }
 
@@ -651,7 +677,11 @@ pub fn scan(text: &str) -> Vec<Span> {
     let n = t.len();
     // ordered by (emission order, start) — span-for-span the former per-pass order, no sort.
     let mut out: OMap<(u16, usize), Span> = OMap::new();
-    let mut buf: Vec<(usize, usize)> = Vec::new();
+    let mut buf: Vec<(u32, usize)> = Vec::new();
+    // per-alternative longest boundary-valid accept this position, as `end + 1` (0 = none). Reused
+    // across the sweep; `touched` lists the alts to read out and reset, so the cost is O(accepts).
+    let mut best: Vec<usize> = vec![0usize; reg.dfa.alt_count()];
+    let mut touched: Vec<u32> = Vec::new();
 
     let mut i = 0;
     while i < n {
@@ -662,44 +692,46 @@ pub fn scan(text: &str) -> Vec<Span> {
         }
         let mut maxend = i;
 
-        // family 1 — the combined pattern (the tagged membership GET).
-        if let Some(re) = &reg.re {
-            buf.clear();
-            let pe = re.matches_at(t, i, &mut buf);
-            maxend = maxend.max(pe);
-            for &(end, alt) in &buf {
-                if let Some(&action) = reg.alt_action.get(alt) {
-                    emit_pattern(reg, text, i, end, action, &mut out);
-                }
+        // families 1+2 — the DFA: ONE (state,byte)→state GET per byte advances every pattern at
+        // once. `run_at` collects each pattern that accepts a span starting at `i`; we keep, per
+        // alternative, the longest accept whose start/end word-boundaries hold (the greedy match),
+        // then dispatch its action. This is the transition-table form of the membership matcher.
+        // Skip the run where the byte begins only `\b`-anchored patterns and this is not a
+        // word-start — a mid-token digit can start nothing, so no re-walk (the digit-dense win).
+        buf.clear();
+        if !reg.dfa.must_be_word_start(b) || wb_at(t, i) {
+            reg.dfa.run_at(t, i, &mut buf);
+        }
+        touched.clear();
+        for &(alt, end) in &buf {
+            // a boundary-failing accept is NOT a real match: it must not be emitted AND must not
+            // extend the jump (else a valid match starting just inside it — `212)…` after a `(` —
+            // would be skipped). Only boundary-valid accepts count.
+            if (reg.dfa.needs_start_wb(alt) && !wb_at(t, i))
+                || (reg.dfa.needs_end_wb(alt) && !wb_at(t, end))
+            {
+                continue;
+            }
+            maxend = maxend.max(end);
+            let a = alt as usize;
+            if best[a] == 0 {
+                touched.push(alt);
+            }
+            if end + 1 > best[a] {
+                best[a] = end + 1; // keep the longest boundary-valid accept (greedy semantics)
+            }
+        }
+        for &alt in &touched {
+            let a = alt as usize;
+            let end = best[a] - 1;
+            best[a] = 0; // reset for the next position
+            if let Some(&action) = reg.alt_action.get(a) {
+                emit_action(reg, text, i, end, action, &mut out);
             }
         }
 
-        // family 2 — the bare-digit run, dispatched by length.
-        if b.is_ascii_digit() && (i == 0 || !is_word(t[i - 1])) {
-            let mut j = i;
-            while j < n && t[j].is_ascii_digit() {
-                j += 1;
-            }
-            let len = j - i;
-            if (j == n || !is_word(t[j])) && len < reg.by_len.len() {
-                maxend = maxend.max(j);
-                let s = &text[i..j];
-                let first = t[i];
-                for d in &reg.by_len[len] {
-                    if !(d.leading)(first) || !(d.validate)(s) {
-                        continue;
-                    }
-                    if let Some(c) = d.ctx {
-                        if !context_hit(reg, text, i, j, c) {
-                            continue;
-                        }
-                    }
-                    insert_with_ord(&mut out, (d.order, i), Span::at(d.ty, i, j, d.score), first_merge);
-                }
-            }
-        }
-
-        // family 3 — the byte validators, each at its trigger byte.
+        // family 3 — the byte validators (group-repetition shapes the DFA can't express), each at
+        // its trigger byte.
         if b.is_ascii_digit() {
             if let Some(e) = ipv4_at(t, i) {
                 insert_with_ord(&mut out, (230, i), Span::at("IP_ADDRESS", i, e, 0.9), first_merge);

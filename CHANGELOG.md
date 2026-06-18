@@ -11,12 +11,14 @@ release.
 
 - **One-pass deterministic detection** (`pii-core::detect`) — the three separate
   detector passes (`regex_pass`, `secrets`, `intl`) are collapsed into a single
-  sweep over the text. Each byte is dispatched once, through a `[recognizer; 256]`
-  first-byte table, to only the recognizers that could start there (email, IP,
-  phone, card, AU-IDs, credentials, ~30 international IDs); the merge resolves
-  overlaps. The prose is walked once instead of three-plus times. On a 20 MB mixed
-  corpus this runs at **48 MB/s vs 42 MB/s for the previous regex-crate three-pass
-  baseline** — faster, in one pass, with no SIMD.
+  sweep over the text. The pattern-shaped recognizers (email, phone, AU-IDs,
+  credentials, ~30 international IDs) are compiled into **one DFA** — a single
+  `(state, byte) → state` transition table — so advancing every pattern is one
+  array GET per byte rather than a per-pattern matcher run D times; IP/card and a
+  few group-repetition shapes are direct byte validators at their trigger bytes;
+  the merge resolves overlaps. On a 20 MB mixed corpus this runs at **~189 MB/s vs
+  42 MB/s for the previous regex-crate three-pass baseline** (4.5×) — one pass, no
+  SIMD, within ~4× of a raw n-gram counter (the GET-speed ceiling).
 - **Zero-dependency** — detection no longer depends on the `regex` crate (nor its
   `regex-automata` / `regex-syntax` / `aho-corasick` tree). Pattern shapes run on
   an in-tree regex-syntax engine (`pii-core::tmatch`, a prefiltered membership
