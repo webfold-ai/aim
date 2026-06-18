@@ -7,6 +7,18 @@ release.
 
 ## [Unreleased]
 
+### Changed
+
+- **Zero-dependency detection** — the deterministic detectors (`regex_pass`,
+  `secrets`, `intl`, `identity`) no longer depend on the `regex` crate (nor its
+  `regex-automata` / `regex-syntax` / `aho-corasick` tree). Provider-key and
+  international-ID *shapes* run on an in-tree regex-syntax engine
+  (`pii-core::tmatch`, a prefiltered membership matcher — no backtracking);
+  IPv4/IPv6/phone/card and the credential captures are direct byte validators
+  feeding the existing checksums. Detection behaviour is unchanged (all tests
+  pass); the payoff is a smaller WASM bundle for the local-first browser/worker
+  builds and one fewer dependency to vet.
+
 ### Added
 
 - `charts/pii-svc/` — Helm chart for a highly-available Kubernetes deployment:

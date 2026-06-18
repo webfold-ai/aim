@@ -27,6 +27,7 @@ pub mod ner;
 pub mod regex_pass;
 pub mod resonance;
 pub mod secrets;
+pub mod tmatch;
 pub mod types;
 
 pub use identity::IdentityList;

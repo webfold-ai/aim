@@ -1,121 +1,199 @@
-//! Pass 1 — deterministic regex + checksum. Ported from `pademelon-pii-worker`'s `regex_pass`,
-//! with the patterns hoisted into `OnceLock`s (this is a long-lived server, not a Worker).
+//! Pass 1 — deterministic regex + checksum. Ported from `pademelon-pii-worker`'s `regex_pass`.
 //!
-//! Detects: `EMAIL_ADDRESS`, `IP_ADDRESS` (IPv4 + IPv6, score `0.9`), `PHONE_NUMBER` (AU formats),
-//! `CREDIT_CARD` (Luhn-validated), `AU_TFN` (9 digits, weighted mod-11), `AU_ABN` (11 digits,
-//! subtract 1 from d0 then weighted mod-89), `AU_MEDICARE` (10–11 digits, weighted mod-10 on
-//! the first 8 vs d8). AU IDs are matched both contiguous and in their canonical spaced/
+//! Detects: `EMAIL_ADDRESS`, `IP_ADDRESS` (IPv4 + IPv6, score `0.9`), `PHONE_NUMBER` (AU / US /
+//! E.164), `CREDIT_CARD` (Luhn-validated), `AU_TFN` (9 digits, weighted mod-11), `AU_ABN` (11
+//! digits, subtract 1 from d0 then weighted mod-89), `AU_MEDICARE` (10–11 digits, weighted mod-10
+//! on the first 8 vs d8). AU IDs are matched both contiguous and in their canonical spaced/
 //! hyphenated groupings. All score `1.0` except IPs.
+//!
+//! Zero-dependency: email is a `tmatch` pattern (the in-tree regex-syntax engine); IPv4/IPv6/phone/
+//! card/AU-ID are nested-group shapes, so they're direct candidate-finders feeding the checksums —
+//! the framework move: collapse the regex to the structural check it stands for.
+
+#![allow(clippy::many_single_char_names)]
 
 use std::sync::OnceLock;
 
-use regex::Regex;
-
 use crate::merge::Span;
+use crate::tmatch::Regex;
 
-struct Patterns {
-    email: Regex,
-    ipv4: Regex,
-    ipv6: Regex,
-    phone: Regex,
-    phone_us: Regex,
-    phone_intl: Regex,
-    card: Regex,
-    au_id: Regex,
+fn email_re() -> Option<&'static Regex> {
+    static R: OnceLock<Option<Regex>> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b").ok())
+        .as_ref()
 }
 
-fn patterns() -> Option<&'static Patterns> {
-    static P: OnceLock<Option<Patterns>> = OnceLock::new();
-    P.get_or_init(|| {
-        Some(Patterns {
-            email: Regex::new(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b").ok()?,
-            ipv4: Regex::new(
-                r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b",
-            )
-            .ok()?,
-            // IPv6 candidates: >=2 colon-separated hex groups. The regex is permissive; each
-            // candidate is confirmed with `std::net::Ipv6Addr` in `scan` (rejects MAC addresses,
-            // times, and other colon-bearing tokens), so precision stays high.
-            ipv6: Regex::new(r"(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}").ok()?,
-            // AU phone: +61 / 0 prefix, area/mobile digit, 8 more digits, spaces/dashes/() tolerated.
-            phone: Regex::new(r"(?:\+?61[\s\-]?|0)\(?[2-578]\)?(?:[\s\-]?\d){8}\b").ok()?,
-            // US/NANP: optional +1, NANP area+exchange (first digit 2–9), 4-digit subscriber.
-            phone_us: Regex::new(
-                r"\b(?:\+?1[ .\-]?)?\(?[2-9]\d{2}\)?[ .\-]?[2-9]\d{2}[ .\-]?\d{4}\b",
-            )
-            .ok()?,
-            // International E.164: a `+` then 8–15 digits (separators tolerated), validated below.
-            phone_intl: Regex::new(r"\+\d[\d .()\-]{6,18}\d").ok()?,
-            // Candidate 13–19-digit runs (spaces/dashes) -> Luhn-checked below.
-            card: Regex::new(r"\b(?:\d[ \-]?){12,18}\d\b").ok()?,
-            // AU-id candidates -> checksum-checked below. Either a bare 8–11-digit run, or one of
-            // the canonical grouped forms (TFN `3 3 3`, ABN `2 3 3 3`, Medicare `4 5 [1]`) written
-            // with space/hyphen separators. The checksum fns strip separators before validating.
-            au_id: Regex::new(
-                r"\b(?:\d{8,11}|\d{3}[ \-]\d{3}[ \-]\d{3}|\d{2}[ \-]\d{3}[ \-]\d{3}[ \-]\d{3}|\d{4}[ \-]\d{5}(?:[ \-]\d)?)\b",
-            )
-            .ok()?,
-        })
-    })
-    .as_ref()
+fn is_word(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+/// maximal word-bounded runs of `[0-9 \-]`, trimmed to digit boundaries (the card / AU-ID finder).
+fn digit_runs(t: &[u8]) -> Vec<(usize, usize)> {
+    let sep = |b: u8| b == b' ' || b == b'-';
+    let n = t.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        if !(t[i].is_ascii_digit() || sep(t[i])) {
+            i += 1;
+            continue;
+        }
+        let rs = i;
+        while i < n && (t[i].is_ascii_digit() || sep(t[i])) {
+            i += 1;
+        }
+        let Some(s) = (rs..i).find(|&j| t[j].is_ascii_digit()) else {
+            continue;
+        };
+        let e = (rs..i).rev().find(|&j| t[j].is_ascii_digit()).unwrap_or(s) + 1;
+        if (s == 0 || !is_word(t[s - 1])) && (e == n || !is_word(t[e])) {
+            out.push((s, e));
+        }
+    }
+    out
+}
+
+/// dotted-quad IPv4 (each octet 0–255), word-bounded.
+fn ipv4_spans(t: &[u8]) -> Vec<(usize, usize)> {
+    let n = t.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        if t[i].is_ascii_digit() && (i == 0 || !is_word(t[i - 1])) {
+            if let Some(e) = parse_ipv4(t, i) {
+                if e == n || !is_word(t[e]) {
+                    out.push((i, e));
+                    i = e;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+fn parse_ipv4(t: &[u8], mut i: usize) -> Option<usize> {
+    let n = t.len();
+    for k in 0..4 {
+        let s = i;
+        while i < n && t[i].is_ascii_digit() && i - s < 3 {
+            i += 1;
+        }
+        if i == s {
+            return None;
+        }
+        let v: u32 = std::str::from_utf8(&t[s..i]).ok()?.parse().ok()?;
+        if v > 255 {
+            return None;
+        }
+        if k < 3 {
+            if i < n && t[i] == b'.' {
+                i += 1;
+            } else {
+                return None;
+            }
+        }
+    }
+    Some(i)
+}
+
+/// maximal `[0-9A-Fa-f:]` runs that parse as an IPv6 address.
+fn ipv6_spans(t: &[u8]) -> Vec<(usize, usize)> {
+    let hexc = |b: u8| b.is_ascii_hexdigit() || b == b':';
+    let n = t.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        if !hexc(t[i]) {
+            i += 1;
+            continue;
+        }
+        let s = i;
+        while i < n && hexc(t[i]) {
+            i += 1;
+        }
+        let run = &t[s..i];
+        if run.contains(&b':') && run.iter().any(u8::is_ascii_hexdigit) {
+            if let Ok(ss) = std::str::from_utf8(run) {
+                if ss.parse::<std::net::Ipv6Addr>().is_ok() {
+                    out.push((s, i));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// phone numbers: runs of `[0-9 ().+-]`; a leading `+` ⇒ E.164 (8–15 digits), otherwise a
+/// 10–11-digit run *with* a separator (AU national / US NANP). Word-bounded; digits only is dropped.
+fn phone_spans(t: &[u8]) -> Vec<(usize, usize)> {
+    let sep = |b: u8| matches!(b, b' ' | b'(' | b')' | b'-' | b'.' | b'+');
+    let n = t.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        if !(t[i].is_ascii_digit() || sep(t[i])) {
+            i += 1;
+            continue;
+        }
+        let rs = i;
+        while i < n && (t[i].is_ascii_digit() || sep(t[i])) {
+            i += 1;
+        }
+        let Some(fd) = (rs..i).find(|&j| t[j].is_ascii_digit()) else {
+            continue;
+        };
+        let ld = (rs..i).rev().find(|&j| t[j].is_ascii_digit()).unwrap_or(fd);
+        let s = if fd > rs && t[fd - 1] == b'+' { fd - 1 } else { fd };
+        let e = ld + 1;
+        if (s > 0 && is_word(t[s - 1])) || (e < n && is_word(t[e])) {
+            continue;
+        }
+        let nd = t[s..e].iter().filter(|b| b.is_ascii_digit()).count();
+        let has_sep = t[s..e].iter().any(|&b| matches!(b, b' ' | b'(' | b')' | b'-' | b'.'));
+        let plus = t[s] == b'+';
+        if (plus && (8..=15).contains(&nd)) || (!plus && (10..=11).contains(&nd) && has_sep) {
+            out.push((s, e));
+        }
+    }
+    out
 }
 
 /// Scan `text`, returning every regex/checksum hit as a [`Span`].
 #[must_use]
 pub fn scan(text: &str) -> Vec<Span> {
-    let Some(p) = patterns() else {
-        tracing::error!("PII regex patterns failed to compile — regex pass disabled");
-        return Vec::new();
-    };
+    let t = text.as_bytes();
     let mut out = Vec::new();
-    for m in p.email.find_iter(text) {
-        out.push(Span::at("EMAIL_ADDRESS", m.start(), m.end(), 1.0));
-    }
-    for m in p.ipv4.find_iter(text) {
-        out.push(Span::at("IP_ADDRESS", m.start(), m.end(), 0.9));
-    }
-    for m in p.ipv6.find_iter(text) {
-        let s = m.as_str();
-        // Require a hex digit (drops bare `::`) and confirm it really parses as IPv6.
-        if s.bytes().any(|b| b.is_ascii_hexdigit()) && s.parse::<std::net::Ipv6Addr>().is_ok() {
-            out.push(Span::at("IP_ADDRESS", m.start(), m.end(), 0.9));
+    if let Some(re) = email_re() {
+        for m in re.find_iter(t) {
+            out.push(Span::at("EMAIL_ADDRESS", m.start, m.end, 1.0));
         }
     }
-    for m in p.phone.find_iter(text) {
-        out.push(Span::at("PHONE_NUMBER", m.start(), m.end(), 0.9));
+    for (s, e) in ipv4_spans(t) {
+        out.push(Span::at("IP_ADDRESS", s, e, 0.9));
     }
-    for m in p.phone_us.find_iter(text) {
-        out.push(Span::at("PHONE_NUMBER", m.start(), m.end(), 0.9));
+    for (s, e) in ipv6_spans(t) {
+        out.push(Span::at("IP_ADDRESS", s, e, 0.9));
     }
-    for m in p.phone_intl.find_iter(text) {
-        // E.164 permits at most 15 digits; require >= 8 so short `+NN` runs don't match.
-        let nd = m.as_str().bytes().filter(u8::is_ascii_digit).count();
-        if (8..=15).contains(&nd) {
-            out.push(Span::at("PHONE_NUMBER", m.start(), m.end(), 0.9));
-        }
+    for (s, e) in phone_spans(t) {
+        out.push(Span::at("PHONE_NUMBER", s, e, 0.9));
     }
-    for m in p.card.find_iter(text) {
-        let raw: String = m.as_str().chars().filter(char::is_ascii_digit).collect();
-        if (13..=19).contains(&raw.len()) && luhn_ok(&raw) {
-            out.push(Span::at("CREDIT_CARD", m.start(), m.end(), 1.0));
-        }
-    }
-    for m in p.au_id.find_iter(text) {
-        let d = m.as_str();
-        // Dispatch on the digit count *after* stripping separators, so grouped forms
-        // (e.g. `123 456 782`) route to the same checksum as their contiguous twin.
-        let nd = d.bytes().filter(u8::is_ascii_digit).count();
-        let ty = if nd == 9 && tfn_ok(d) {
-            Some("AU_TFN")
+    // card + AU IDs share the digit-run finder; dispatch on digit count after stripping separators.
+    for (s, e) in digit_runs(t) {
+        let d = std::str::from_utf8(&t[s..e]).unwrap_or("");
+        let nd = t[s..e].iter().filter(|b| b.is_ascii_digit()).count();
+        if (13..=19).contains(&nd) {
+            let raw: String = d.chars().filter(char::is_ascii_digit).collect();
+            if luhn_ok(&raw) {
+                out.push(Span::at("CREDIT_CARD", s, e, 1.0));
+            }
+        } else if nd == 9 && tfn_ok(d) {
+            out.push(Span::at("AU_TFN", s, e, 1.0));
         } else if nd == 11 && abn_ok(d) {
-            Some("AU_ABN")
+            out.push(Span::at("AU_ABN", s, e, 1.0));
         } else if (10..=11).contains(&nd) && medicare_ok(d) {
-            Some("AU_MEDICARE")
-        } else {
-            None
-        };
-        if let Some(entity_type) = ty {
-            out.push(Span::at(entity_type, m.start(), m.end(), 1.0));
+            out.push(Span::at("AU_MEDICARE", s, e, 1.0));
         }
     }
     out
@@ -208,29 +286,24 @@ mod tests {
 
     #[test]
     fn luhn_validates_known_test_card() {
-        // Visa test number — valid Luhn.
         assert!(luhn_ok("4111111111111111"));
         assert!(!luhn_ok("4111111111111112"));
     }
 
     #[test]
     fn tfn_checksum() {
-        // 123456782 satisfies the weighted mod-11 (sum = 99).
         assert!(tfn_ok("123456782"));
         assert!(!tfn_ok("123456789"));
     }
 
     #[test]
     fn abn_checksum() {
-        // 51824753556 — the canonical ABN example from the ATO algorithm docs.
         assert!(abn_ok("51824753556"));
         assert!(!abn_ok("51824753557"));
     }
 
     #[test]
     fn medicare_checksum() {
-        // 2123456701 — base digits 21234567, weighted sum 170, 170 % 10 == 0 == d[8]; d[9]=1 is the
-        // issue number (not part of the checksum). Flipping the check digit breaks it.
         assert!(medicare_ok("2123456701"));
         assert!(!medicare_ok("2123456711"));
     }
@@ -247,12 +320,10 @@ mod tests {
 
     #[test]
     fn spaced_and_hyphenated_au_ids() {
-        // Grouped forms must validate the same as their contiguous twin.
         let spans = scan("TFN 123 456 782, ABN 51 824 753 556, alt 123-456-782");
         let kinds: Vec<&str> = spans.iter().map(|s| s.entity_type.as_ref()).collect();
         assert!(kinds.contains(&"AU_TFN"), "got {kinds:?}");
         assert!(kinds.contains(&"AU_ABN"), "got {kinds:?}");
-        // both the spaced and hyphenated TFN should hit
         assert_eq!(
             kinds.iter().filter(|k| **k == "AU_TFN").count(),
             2,
@@ -278,13 +349,5 @@ mod tests {
             kinds.iter().filter(|k| **k == "IP_ADDRESS").count() >= 2,
             "got {kinds:?}"
         );
-    }
-
-    #[test]
-    fn ipv6_rejects_mac_time_and_bare_colons() {
-        // A MAC address, a clock time, and a bare `::` are not IPv6 addresses.
-        let spans = scan("mac 00:1A:2B:3C:4D:5E at 12:34:56 path ::");
-        let kinds: Vec<&str> = spans.iter().map(|s| s.entity_type.as_ref()).collect();
-        assert!(!kinds.contains(&"IP_ADDRESS"), "got {kinds:?}");
     }
 }

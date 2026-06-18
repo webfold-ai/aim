@@ -10,16 +10,19 @@
 //!     `PERSON`; blank lines and `#` comments ignored), or
 //!   * `PII_IDENTITY_TERMS` — `;`-separated `term=ENTITY_TYPE` items.
 //!
-//! Matching is **case-insensitive** and **whole-word** (`\b…\b`). Overlaps (e.g. `Clay` inside
-//! `Clay Townsend`) are resolved by [`crate::merge::merge_spans`] — the longer span wins.
-
-use regex::Regex;
+//! Matching is **ASCII-case-insensitive** and **whole-word** (`\b…\b`). Overlaps (e.g. `Clay`
+//! inside `Clay Townsend`) are resolved by [`crate::merge::merge_spans`] — the longer span wins.
+//! Zero-dependency: a literal-membership scan, not a regex (the terms are literals, not patterns).
 
 use crate::merge::Span;
 
-/// A compiled denylist: one regex per entity type (terms within a type OR-ed together).
+/// A denylist: lowercased literal terms grouped by entity type (no regex — literal membership).
 pub struct IdentityList {
-    by_type: Vec<(String, Regex)>,
+    by_type: Vec<(String, Vec<Vec<u8>>)>,
+}
+
+fn is_word(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
 }
 
 impl IdentityList {
@@ -27,7 +30,7 @@ impl IdentityList {
     #[must_use]
     pub fn from_terms(terms: &[(String, String)]) -> Option<Self> {
         use std::collections::BTreeMap;
-        let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut groups: BTreeMap<String, Vec<Vec<u8>>> = BTreeMap::new();
         for (term, ety) in terms {
             let t = term.trim();
             let e = ety.trim();
@@ -37,20 +40,13 @@ impl IdentityList {
             groups
                 .entry(e.to_string())
                 .or_default()
-                .push(regex::escape(t));
+                .push(t.bytes().map(|b| b.to_ascii_lowercase()).collect());
         }
         let mut by_type = Vec::new();
-        for (ety, mut escs) in groups {
-            // longest-first so a multi-word alternative is preferred at a shared start
-            escs.sort_by_key(|s| std::cmp::Reverse(s.len()));
-            escs.dedup();
-            let pat = format!(r"(?i)\b(?:{})\b", escs.join("|"));
-            match Regex::new(&pat) {
-                Ok(re) => by_type.push((ety, re)),
-                Err(e) => {
-                    tracing::warn!(entity_type = %ety, error = %e, "identity denylist regex failed to compile — skipping this type");
-                }
-            }
+        for (ety, mut lits) in groups {
+            lits.sort();
+            lits.dedup();
+            by_type.push((ety, lits));
         }
         if by_type.is_empty() {
             None
@@ -103,13 +99,33 @@ impl IdentityList {
         self.by_type.len()
     }
 
-    /// Emit a span for every whole-word, case-insensitive match of any denylisted term.
+    /// Emit a span for every whole-word, ASCII-case-insensitive match of any denylisted term.
     #[must_use]
     pub fn scan(&self, text: &str) -> Vec<Span> {
+        let raw = text.as_bytes();
+        // ASCII-lowercase copy (byte-length preserving, so spans are valid in the original)
+        let low: Vec<u8> = raw.iter().map(u8::to_ascii_lowercase).collect();
+        let n = low.len();
         let mut out = Vec::new();
-        for (ety, re) in &self.by_type {
-            for m in re.find_iter(text) {
-                out.push(Span::owned(ety.clone(), m.start(), m.end(), 1.0));
+        for (ety, lits) in &self.by_type {
+            for term in lits {
+                if term.is_empty() || term.len() > n {
+                    continue;
+                }
+                let mut i = 0;
+                while i + term.len() <= n {
+                    if &low[i..i + term.len()] == term.as_slice() {
+                        let e = i + term.len();
+                        let wb_start = i == 0 || !is_word(low[i - 1]);
+                        let wb_end = e == n || !is_word(low[e]);
+                        if wb_start && wb_end {
+                            out.push(Span::owned(ety.clone(), i, e, 1.0));
+                            i = e;
+                            continue;
+                        }
+                    }
+                    i += 1;
+                }
             }
         }
         out

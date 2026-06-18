@@ -16,7 +16,7 @@
 
 use std::sync::OnceLock;
 
-use regex::{Regex, RegexSet};
+use crate::tmatch::Regex;
 
 use crate::hash::{first_merge, insert_with_ord, OMap};
 use crate::merge::Span;
@@ -71,7 +71,6 @@ fn lead_1to9(b: u8) -> bool {
 /// bare-digit family on the dense-array carrier `by_len` sharing the single `digit_re` stream pass.
 struct Registry {
     recs: Vec<Recognizer>,
-    set: Option<RegexSet>,
     digit_re: Option<Regex>,
     by_len: Vec<Vec<DigitRec>>,
 }
@@ -109,17 +108,17 @@ fn registry() -> &'static Registry {
             lead_any,
             pesel_ok,
             0.9,
-            Some(r"(?i)\bpesel\b"),
+            Some(r"\bpesel\b"),
             6,
         );
-        dr("NL_BSN", 9, lead_any, bsn_ok, 0.9, Some(r"(?i)\bbsn\b"), 8);
+        dr("NL_BSN", 9, lead_any, bsn_ok, 0.9, Some(r"\bbsn\b"), 8);
         dr(
             "DE_STEUER_ID",
             11,
             lead_any,
             de_idnr_ok,
             0.9,
-            Some(r"(?i)\b(?:steuer|idnr)\b"),
+            Some(r"\bsteuer\b|\bidnr\b"),
             9,
         );
         dr(
@@ -128,7 +127,7 @@ fn registry() -> &'static Registry {
             lead_any,
             jp_mynumber_ok,
             0.9,
-            Some(r"(?i)\b(?:my[ -]?number|individual number)\b"),
+            Some(r"\bmy[ -]?number\b|\bindividual number\b"),
             17,
         );
         dr(
@@ -137,7 +136,7 @@ fn registry() -> &'static Registry {
             lead_any,
             jp_corp_ok,
             0.9,
-            Some(r"(?i)\b(?:corporate number|h(?:ou|o)jin)\b"),
+            Some(r"\bcorporate number\b|\bhoujin\b|\bhojin\b"),
             18,
         );
         dr(
@@ -146,7 +145,7 @@ fn registry() -> &'static Registry {
             lead_1to9,
             tr_tckn_ok,
             0.9,
-            Some(r"(?i)\b(?:tckn|kimlik|t\.?c\.?)\b"),
+            Some(r"\btckn\b|\bkimlik\b|\bt\.?c\.?\b"),
             19,
         );
         dr(
@@ -155,7 +154,7 @@ fn registry() -> &'static Registry {
             lead_any,
             il_id_ok,
             0.85,
-            Some(r"(?i)\b(?:teudat|zehut|israeli?)\b"),
+            Some(r"\bteudat\b|\bzehut\b|\bisraeli?\b"),
             23,
         );
         dr(
@@ -164,7 +163,7 @@ fn registry() -> &'static Registry {
             lead_12,
             sa_id_ok,
             0.85,
-            Some(r"(?i)\b(?:iqama|saudi|national id)\b"),
+            Some(r"\biqama\b|\bsaudi\b|\bnational id\b"),
             25,
         );
         dr(
@@ -173,7 +172,7 @@ fn registry() -> &'static Registry {
             lead_any,
             id_nik_ok,
             0.7,
-            Some(r"(?i)\b(?:nik|ktp)\b"),
+            Some(r"\bnik\b|\bktp\b"),
             26,
         );
         dr(
@@ -182,7 +181,7 @@ fn registry() -> &'static Registry {
             lead_any,
             vn_cccd_ok,
             0.6,
-            Some(r"(?i)\b(?:cccd|cmnd|can cuoc)\b"),
+            Some(r"\bcccd\b|\bcmnd\b|\bcan cuoc\b"),
             28,
         );
 
@@ -210,7 +209,7 @@ fn registry() -> &'static Registry {
             ),
             rec(
                 "IBAN",
-                r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b",
+                r"\b[A-Z]{2}\d{2}[A-Z0-9 ]{10,42}\b",
                 iban_ok,
                 1.0,
                 None,
@@ -231,7 +230,7 @@ fn registry() -> &'static Registry {
                 r"\b\d{10}\b|\b\d{3}-\d{3}-\d{2}-\d{2}\b|\b\d{3}-\d{2}-\d{2}-\d{3}\b",
                 nip_ok,
                 0.9,
-                Some(r"(?i)\bnip\b"),
+                Some(r"\bnip\b"),
                 7,
             ),
             rec(
@@ -258,7 +257,7 @@ fn registry() -> &'static Registry {
                 r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b",
                 aadhaar_ok,
                 0.9,
-                Some(r"(?i)\b(?:aadhaar|aadhar|uidai)\b"),
+                Some(r"\baadhaar\b|\baadhar\b|\buidai\b"),
                 15,
             ),
             rec(
@@ -283,7 +282,7 @@ fn registry() -> &'static Registry {
                 r"\b\d{2,3}[ -]?\d{3}[ -]?\d{3}\b",
                 nz_ird_ok,
                 0.9,
-                Some(r"(?i)\bird\b"),
+                Some(r"\bird\b"),
                 22,
             ),
             rec(
@@ -299,20 +298,20 @@ fn registry() -> &'static Registry {
                 r"\b\d{6}-?\d{2}-?\d{4}\b",
                 my_nric_ok,
                 0.7,
-                Some(r"(?i)\b(?:nric|mykad|i/?c)\b"),
+                Some(r"\bnric\b|\bmykad\b|\bi/?c\b"),
                 27,
             ),
             rec(
                 "PH_TIN",
-                r"\b\d{3}-\d{3}-\d{3}(?:-\d{3,5})?\b",
+                r"\b\d{3}-\d{3}-\d{3}-\d{3,5}\b|\b\d{3}-\d{3}-\d{3}\b",
                 always,
                 0.6,
-                Some(r"(?i)\btin\b"),
+                Some(r"\btin\b"),
                 29,
             ),
             rec(
                 "URL",
-                r#"\b(?:https?://|www\.)[^\s<>"'\)\]\}]+"#,
+                r#"\bhttps://[^\s<>"'\)\]\}]+|\bhttp://[^\s<>"'\)\]\}]+|\bwww\.[^\s<>"'\)\]\}]+"#,
                 always,
                 0.8,
                 None,
@@ -323,11 +322,9 @@ fn registry() -> &'static Registry {
         .flatten()
         .collect();
 
-        let set = RegexSet::new(recs.iter().map(|r| r.re.as_str())).ok();
         let digit_re = Regex::new(r"\b\d{6,18}\b").ok();
         Registry {
             recs,
-            set,
             digit_re,
             by_len,
         }
@@ -349,9 +346,9 @@ pub fn scan(text: &str) -> Vec<Span> {
     let mut out: OMap<(usize, usize), Span> = OMap::new();
 
     // THE GET — the digit family: ONE pass over the stream's digit runs, ONE array GET per run.
-    let digit_runs = reg.digit_re.as_ref().map(|re| re.find_iter(text));
+    let digit_runs = reg.digit_re.as_ref().map(|re| re.find_iter(text.as_bytes()));
     for m in digit_runs.into_iter().flatten() {
-        let s = m.as_str();
+        let s = &text[m.start()..m.end()];
         let Some(group) = reg.by_len.get(s.len()) else {
             continue; // s is pure ASCII digits, so byte-len == digit count
         };
@@ -374,27 +371,26 @@ pub fn scan(text: &str) -> Vec<Span> {
         }
     }
 
-    // The irregular recognizers — own scan, prefiltered by the combined-query GET.
-    let present = reg.set.as_ref().map(|s| s.matches(text));
-    for (idx, r) in reg.recs.iter().enumerate() {
-        if let Some(p) = &present {
-            if !p.matched(idx) {
+    // The irregular recognizers — each scans its own pattern (find_iter is the prefiltered GET).
+    for r in &reg.recs {
+        for m in r.re.find_iter(text.as_bytes()) {
+            let (ms, me) = (m.start(), m.end());
+            // a byte matcher can split a multi-byte char (URL's `[^…]+`); keep `&str` slicing safe
+            if !text.is_char_boundary(ms) || !text.is_char_boundary(me) {
                 continue;
             }
-        }
-        for m in r.re.find_iter(text) {
-            if !(r.validate)(m.as_str()) {
+            if !(r.validate)(&text[ms..me]) {
                 continue;
             }
             if let Some(ctx) = &r.context {
-                if !context_hit(text, m.start(), m.end(), ctx) {
+                if !context_hit(text, ms, me, ctx) {
                     continue;
                 }
             }
             insert_with_ord(
                 &mut out,
-                (r.order, m.start()),
-                Span::at(r.entity_type, m.start(), m.end(), r.score),
+                (r.order, ms),
+                Span::at(r.entity_type, ms, me, r.score),
                 first_merge,
             );
         }
@@ -414,7 +410,9 @@ fn context_hit(text: &str, start: usize, end: usize, ctx: &Regex) -> bool {
     while hi < text.len() && !text.is_char_boundary(hi) {
         hi += 1;
     }
-    ctx.is_match(&text[lo..hi])
+    // ASCII-lowercase the window so the lowercased keyword patterns match case-insensitively
+    let win: Vec<u8> = text[lo..hi].bytes().map(|b| b.to_ascii_lowercase()).collect();
+    ctx.is_match(&win)
 }
 
 // --------------------------------------------------------------------------
@@ -907,7 +905,11 @@ mod tests {
         registry()
             .recs
             .iter()
-            .filter(|r| r.re.find_iter(text).any(|m| (r.validate)(m.as_str())))
+            .filter(|r| {
+                r.re.find_iter(text.as_bytes())
+                    .iter()
+                    .any(|m| (r.validate)(&text[m.start()..m.end()]))
+            })
             .map(|r| r.entity_type)
             .collect()
     }
