@@ -1,0 +1,66 @@
+name: apps
+
+# Build the client app (Dioxus web target) and the Cloudflare Worker. These are
+# their own cargo workspaces (excluded from the root one) and target wasm32, so
+# they're built here separately from the service `tests` workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "worker/**"
+      - "crates/pii-core/**"
+      - ".github/workflows/apps.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "worker/**"
+      - "crates/pii-core/**"
+      - ".github/workflows/apps.yml"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  web:
+    name: web app (dx build --web --release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - uses: cargo-bins/cargo-binstall@main
+      - name: install dioxus-cli
+        run: cargo binstall -y dioxus-cli@0.7.9
+      - name: build web (release)
+        working-directory: app
+        run: dx build --web --release
+
+  worker:
+    name: worker (build wasm + wrangler dry-run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: worker
+      - uses: cargo-bins/cargo-binstall@main
+      - name: install worker-build
+        run: cargo binstall -y worker-build@0.8.5
+      - name: bundle (runs build.sh + validates wrangler.toml)
+        working-directory: worker
+        run: |
+          # A placeholder asset dir is enough to validate the bundle in CI;
+          # real deploys run ./build-assets.sh to stage the web app here.
+          mkdir -p public && printf '<!doctype html><title>ci</title>' > public/index.html
+          npx --yes wrangler@4 deploy --dry-run

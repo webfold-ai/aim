@@ -1,0 +1,33 @@
+# pii-worker — the Cloudflare Worker edge deployment.
+#
+# Its OWN cargo workspace (the empty [workspace] table below): it targets
+# wasm32-unknown-unknown, builds with `worker-build`, and pulls the workers-rs
+# tree — none of which the service workspace (../Cargo.toml, which `exclude`s
+# this dir) should carry. It path-depends on `pii-core` (the same engine the
+# HTTP service and the Dioxus app use), with `default-features = false` so the
+# ONNX/model NER pass is compiled out — only the pure-Rust passes
+# (regex+checksum, secrets, intl, identity, resonance) ship to the edge sandbox.
+[package]
+name = "pii-worker"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["TWN Systems / Tasmanian Cloud"]
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+worker = "0.8"
+pii-core = { path = "../crates/pii-core", default-features = false }
+console_error_panic_hook = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+
+# Standalone workspace — deliberately not a member of the service workspace.
+[workspace]

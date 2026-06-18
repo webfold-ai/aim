@@ -1,0 +1,8 @@
+# worker-build / cargo output
+/build/
+/target/
+# the static web app copied in from ../app by build-assets.sh
+/public/
+# wrangler local state
+.wrangler/
+node_modules/
