@@ -58,7 +58,11 @@ pub struct Regex {
     lit_map: std::collections::HashMap<u64, Vec<usize>>,
     has_lit: bool,
     class_first: Box<[bool; 256]>,
-    class_alts: Vec<usize>,
+    /// the B/Map dispatch (the carrier note): `class_dispatch[b]` = exactly the class alternatives
+    /// whose first byte includes `b`. A digit routes only to the digit-led patterns, an uppercase
+    /// letter only to the upper-led ones — so the per-byte cost is the few alternatives that could
+    /// start here, never the whole class set. This is what makes the sweep O(1)-per-byte, not O(N).
+    class_dispatch: Vec<Vec<usize>>,
     has_class: bool,
     /// per-alt: `Some(bytes)` if the alt is a single literal — verified by inline compare
     pure_lit: Vec<Option<Vec<u8>>>,
@@ -66,6 +70,10 @@ pub struct Regex {
     /// bytes ∪ `class_first`). The cheap O(1) prose skip — the streaming "certify the rest once":
     /// a byte not here can begin no match, so the tagged walk advances past it without a hash.
     first_byte: Box<[bool; 256]>,
+    /// the literal-prefix first bytes only. Gates the membership hash: a byte that begins no literal
+    /// prefix (e.g. a digit, when the only literals are `https://`/`http://`) skips the hash entirely
+    /// — so a class-led pattern set pays no per-byte hash for the literals riding alongside it.
+    lit_first: Box<[bool; 256]>,
     anchored_start: bool,
     anchored_end: bool,
     src: String,
@@ -87,6 +95,37 @@ fn window(hay: &[u8], i: usize, kmask: u64) -> u64 {
 /// index of the first CONSUMING seg (skip leading zero-width `\b`), if any.
 fn lead_idx(segs: &[Seg]) -> Option<usize> {
     segs.iter().position(|s| !matches!(s, Seg::WordB))
+}
+
+/// the set of bytes an alternative can START with — its dispatch key. Skips zero-width `\b`, ORs in
+/// each leading class/literal, and keeps going PAST an optional seg (`min == 0`, e.g. `\(?`/`\+?`)
+/// to the next, so `\(?[2-9]…` dispatches on `(` *and* `2`–`9`. A naive "first seg only" reading
+/// drops the digits behind an optional paren — the bug that hid `415-555-1212` from the sweep.
+fn first_byte_mask(segs: &[Seg]) -> [bool; 256] {
+    let mut m = [false; 256];
+    for seg in segs {
+        match seg {
+            Seg::WordB => {} // zero-width — the byte may begin at the next seg
+            Seg::Lit(v) => {
+                if let Some(&b) = v.first() {
+                    m[b as usize] = true;
+                }
+                break; // a literal consumes ≥ 1 byte
+            }
+            Seg::Class { mask, min, .. } => {
+                for b in 0..256 {
+                    if mask[b] {
+                        m[b] = true;
+                    }
+                }
+                if *min >= 1 {
+                    break; // consumes ≥ 1 byte → the first byte is settled
+                }
+                // min == 0 (optional) → the next seg can also supply the first byte
+            }
+        }
+    }
+    m
 }
 
 // ── parser ────────────────────────────────────────────────────────────────
@@ -426,21 +465,19 @@ impl Regex {
         let mut lit_prefixes: Vec<(usize, Vec<u8>)> = Vec::new();
         let mut class_alts: Vec<usize> = Vec::new();
         let mut class_first = Box::new([false; 256]);
+        let mut class_dispatch: Vec<Vec<usize>> = vec![Vec::new(); 256];
         for (ai, segs) in alts.iter().enumerate() {
-            match lead_idx(segs).map(|li| &segs[li]) {
-                Some(Seg::Lit(v)) => lit_prefixes.push((ai, v.clone())),
-                Some(Seg::Class { mask, .. }) => {
-                    class_alts.push(ai);
-                    for b in 0..256 {
-                        if mask[b] {
-                            class_first[b] = true;
-                        }
-                    }
-                }
-                _ => {
-                    class_alts.push(ai);
-                    for b in 0..256 {
+            // a clean literal prefix rides the membership hash; everything else is class-dispatched
+            // over its full first-byte set (which looks past optional leading segs).
+            if let Some(Seg::Lit(v)) = lead_idx(segs).map(|li| &segs[li]) {
+                lit_prefixes.push((ai, v.clone()));
+            } else {
+                class_alts.push(ai);
+                let fm = first_byte_mask(segs);
+                for b in 0..256 {
+                    if fm[b] {
                         class_first[b] = true;
+                        class_dispatch[b].push(ai);
                     }
                 }
             }
@@ -463,9 +500,11 @@ impl Regex {
         // the union prefilter: a literal alt can only start at its first byte; a class alt only where
         // class_first allows. Their union is every byte that could begin ANY alternative.
         let mut first_byte = Box::new([false; 256]);
+        let mut lit_first = Box::new([false; 256]);
         for (_, v) in &lit_prefixes {
             if let Some(&b0) = v.first() {
                 first_byte[b0 as usize] = true;
+                lit_first[b0 as usize] = true;
             }
         }
         for b in 0..256 {
@@ -488,10 +527,11 @@ impl Regex {
             lit_map,
             has_lit,
             class_first,
-            class_alts,
+            class_dispatch,
             has_class,
             pure_lit,
             first_byte,
+            lit_first,
             anchored_start,
             anchored_end,
             src: pat.to_string(),
@@ -525,7 +565,7 @@ impl Regex {
             }
         }
         if self.has_class && i < n && self.class_first[hay[i] as usize] {
-            for &ai in &self.class_alts {
+            for &ai in &self.class_dispatch[hay[i] as usize] {
                 if let Some(end) = match_segs(&self.alts[ai], hay, i) {
                     if (!self.anchored_end || end == n) && best.is_none_or(|b| end > b) {
                         best = Some(end);
@@ -614,7 +654,7 @@ impl Regex {
             while i < n {
                 if self.class_first[hay[i] as usize] {
                     let mut best = 0usize;
-                    for &ai in &self.class_alts {
+                    for &ai in &self.class_dispatch[hay[i] as usize] {
                         if let Some(end) = match_segs(&self.alts[ai], hay, i) {
                             if end - i > best {
                                 best = end - i;
@@ -658,6 +698,61 @@ impl Regex {
     /// never re-scan the rest). The caller maps the index → entity type / validator (the dense-array
     /// dispatch, `HashTrinity.lean`'s B/Map face on an array carrier).
     ///
+    /// `true` if `b` could start some alternative — the union prefilter (the NB membership face).
+    /// A byte not here begins no match, so a sweep advances past it with one array read, no hash.
+    #[must_use]
+    #[inline]
+    pub fn may_start(&self, b: u8) -> bool {
+        self.first_byte[b as usize]
+    }
+
+    /// **The per-position step** — push every alternative matching exactly at `i` as `(end, alt)`.
+    /// The tagged sweep's core, exposed so a caller can FUSE the engine's membership GET with its
+    /// own byte-parsers in ONE walk (the web sweep: one node, all recognizers dispatched at once).
+    /// The literal hash is gated by `lit_first`, so a digit position pays no hash when the only
+    /// literals start with letters. Returns the longest match end seen (for a caller that jumps).
+    pub fn matches_at(&self, hay: &[u8], i: usize, out: &mut Vec<(usize, usize)>) -> usize {
+        let n = hay.len();
+        let mut maxend = i;
+        if self.has_lit && i + self.k <= n && self.lit_first[hay[i] as usize] {
+            let kmask = if self.k >= 8 { u64::MAX } else { (1u64 << (8 * self.k)) - 1 };
+            let w = window(hay, i, kmask);
+            let s = (w.wrapping_mul(C) >> (64 - self.lit_bits)) as usize;
+            if self.lit_seen[s >> 6] & (1u64 << (s & 63)) != 0 {
+                if let Some(ais) = self.lit_map.get(&w) {
+                    for &ai in ais {
+                        let end = match &self.pure_lit[ai] {
+                            Some(lit)
+                                if i + lit.len() <= n && &hay[i..i + lit.len()] == lit.as_slice() =>
+                            {
+                                Some(i + lit.len())
+                            }
+                            Some(_) => None,
+                            None => match_segs(&self.alts[ai], hay, i),
+                        };
+                        if let Some(end) = end {
+                            if !self.anchored_end || end == n {
+                                out.push((end, ai));
+                                maxend = maxend.max(end);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if self.has_class && i < n && self.class_first[hay[i] as usize] {
+            for &ai in &self.class_dispatch[hay[i] as usize] {
+                if let Some(end) = match_segs(&self.alts[ai], hay, i) {
+                    if !self.anchored_end || end == n {
+                        out.push((end, ai));
+                        maxend = maxend.max(end);
+                    }
+                }
+            }
+        }
+        maxend
+    }
+
     /// At each start it emits **every** matching alternative (the overlaps the downstream merge
     /// needs), then **jumps past the longest** match — like [`find_iter`](Self::find_iter), but
     /// tagged and overlap-preserving. Every supported alternative is `\b`-anchored or literal-led, so
@@ -666,61 +761,26 @@ impl Regex {
     #[must_use]
     pub fn find_iter_tagged(&self, hay: &[u8]) -> Vec<(Match, usize)> {
         let mut out = Vec::new();
+        let mut buf = Vec::new();
         let n = hay.len();
-        let kmask = if self.k >= 8 { u64::MAX } else { (1u64 << (8 * self.k)) - 1 };
-        let shift = 64 - self.lit_bits;
         let mut i = 0;
-        while i <= n {
+        while i < n {
             if self.anchored_start && i != 0 {
                 break;
             }
             // certify the rest cheaply: a byte that starts no alternative is skipped with one bool
             // read, never a hash (the streaming law — the prose is the rest, touched once, O(1)).
-            if i < n && !self.first_byte[hay[i] as usize] {
+            if !self.first_byte[hay[i] as usize] {
                 i += 1;
                 continue;
             }
-            let before = out.len();
-            let mut maxend = i;
-            // literal-led: ONE membership GET tells which literal alternatives could start here.
-            if self.has_lit && i + self.k <= n {
-                let w = window(hay, i, kmask);
-                let s = (w.wrapping_mul(C) >> shift) as usize;
-                if self.lit_seen[s >> 6] & (1u64 << (s & 63)) != 0 {
-                    if let Some(ais) = self.lit_map.get(&w) {
-                        for &ai in ais {
-                            let end = match &self.pure_lit[ai] {
-                                Some(lit)
-                                    if i + lit.len() <= n && &hay[i..i + lit.len()] == lit.as_slice() =>
-                                {
-                                    Some(i + lit.len())
-                                }
-                                Some(_) => None,
-                                None => match_segs(&self.alts[ai], hay, i),
-                            };
-                            if let Some(end) = end {
-                                if !self.anchored_end || end == n {
-                                    out.push((Match { start: i, end }, ai));
-                                    maxend = maxend.max(end);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            // class-led: the stateless class GET, then verify each class alternative.
-            if self.has_class && i < n && self.class_first[hay[i] as usize] {
-                for &ai in &self.class_alts {
-                    if let Some(end) = match_segs(&self.alts[ai], hay, i) {
-                        if !self.anchored_end || end == n {
-                            out.push((Match { start: i, end }, ai));
-                            maxend = maxend.max(end);
-                        }
-                    }
-                }
+            buf.clear();
+            let maxend = self.matches_at(hay, i, &mut buf);
+            for &(end, ai) in &buf {
+                out.push((Match { start: i, end }, ai));
             }
             // jump past the longest match at this start (one match per run, not one per byte).
-            i = if out.len() > before && maxend > i { maxend } else { i + 1 };
+            i = if !buf.is_empty() && maxend > i { maxend } else { i + 1 };
         }
         out
     }

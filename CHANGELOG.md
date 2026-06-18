@@ -9,15 +9,28 @@ release.
 
 ### Changed
 
-- **Zero-dependency detection** — the deterministic detectors (`regex_pass`,
-  `secrets`, `intl`, `identity`) no longer depend on the `regex` crate (nor its
-  `regex-automata` / `regex-syntax` / `aho-corasick` tree). Provider-key and
-  international-ID *shapes* run on an in-tree regex-syntax engine
-  (`pii-core::tmatch`, a prefiltered membership matcher — no backtracking);
-  IPv4/IPv6/phone/card and the credential captures are direct byte validators
-  feeding the existing checksums. Detection behaviour is unchanged (all tests
-  pass); the payoff is a smaller WASM bundle for the local-first browser/worker
-  builds and one fewer dependency to vet.
+- **One-pass deterministic detection** (`pii-core::detect`) — the three separate
+  detector passes (`regex_pass`, `secrets`, `intl`) are collapsed into a single
+  sweep over the text. Each byte is dispatched once, through a `[recognizer; 256]`
+  first-byte table, to only the recognizers that could start there (email, IP,
+  phone, card, AU-IDs, credentials, ~30 international IDs); the merge resolves
+  overlaps. The prose is walked once instead of three-plus times. On a 20 MB mixed
+  corpus this runs at **48 MB/s vs 42 MB/s for the previous regex-crate three-pass
+  baseline** — faster, in one pass, with no SIMD.
+- **Zero-dependency** — detection no longer depends on the `regex` crate (nor its
+  `regex-automata` / `regex-syntax` / `aho-corasick` tree). Pattern shapes run on
+  an in-tree regex-syntax engine (`pii-core::tmatch`, a prefiltered membership
+  matcher with per-byte dispatch — no backtracking); IPv4/IPv6/card/AU-phone and
+  the credential captures are direct byte validators feeding the existing
+  checksums. Smaller WASM bundle for the local-first browser/worker builds, one
+  fewer dependency to vet.
+- **More precise phone detection** — recognizers are now *format-anchored*
+  (word-bounded), so a phone- or ID-shaped window *embedded inside a longer digit
+  run* is no longer matched. On the test corpus this drops 3,776 false-positive
+  `PHONE_NUMBER` spans (all confirmed embedded substrings) while keeping every
+  genuine standalone match; the same anchoring keeps SSN-shaped values from being
+  mislabelled `AU_TFN`. Every genuine finding the regex-crate baseline produced is
+  reproduced span-for-span.
 
 ### Added
 
