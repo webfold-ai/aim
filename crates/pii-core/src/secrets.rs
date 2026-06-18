@@ -18,55 +18,72 @@ use std::sync::OnceLock;
 use crate::merge::Span;
 use crate::tmatch::Regex;
 
+/// The compiled credential matcher: ONE combined pattern over every provider prefix **and** the JWT
+/// shape, plus the per-alternative entity type. `kinds[alt] = "API_KEY" | "JWT"` — the dense-array
+/// dispatch (`HashTrinity.lean`'s B/Map face on an array carrier), indexed by the alternative index
+/// the engine hands back from [`Regex::find_iter_tagged`]. The whole set rides a *single* prefiltered
+/// stream pass (one `lit_seen`/`lit_map` membership GET per byte), not one scan per provider.
 struct Pats {
-    keys: Vec<(&'static str, Regex)>,
+    re: Regex,
+    kinds: Vec<&'static str>,
 }
+
+/// Provider credential prefixes — shape-only (no live verification), all ⇒ `API_KEY`. Joined into
+/// ONE top-level alternation (none contains a `|`, so the join order is the alternative order, which
+/// is the dispatch key). `(?:a|b)` groups are written as alternatives; `(?:x)?` optionals are
+/// absorbed into the trailing class where the chars overlap.
+const API_PATTERNS: &[&str] = &[
+    r"sk-ant-[A-Za-z0-9\-]{20,}",                                  // Anthropic
+    r"\bsk-[A-Za-z0-9_\-]{20,}",                                   // OpenAI (incl. sk-proj-)
+    r"\bgithub_pat_[A-Za-z0-9_]{20,}",                            // GitHub fine-grained PAT
+    r"\bgh[posru]_[A-Za-z0-9]{20,}\b",                           // GitHub classic/oauth/server
+    r"\bglpat-[A-Za-z0-9_\-]{20,}",                              // GitLab PAT
+    r"\bAKIA[A-Z0-9]{16}\b",                                     // AWS access key id
+    r"\bASIA[A-Z0-9]{16}\b",                                     // AWS temp access key id
+    r"\bAIza[0-9A-Za-z\-_]{20,}\b",                             // Google API key
+    r"\bya29\.[0-9A-Za-z\-_]{20,}",                            // Google OAuth token
+    r"\bxox[baprse]-[A-Za-z0-9\-]{10,}",                        // Slack token
+    r"https://hooks\.slack\.com/services/[A-Za-z0-9/]{20,}",   // Slack webhook
+    r"\brk_live_[A-Za-z0-9]{20,}\b",                           // Stripe (restricted/live)
+    r"\bsk_live_[A-Za-z0-9]{20,}\b",
+    r"\bpk_live_[A-Za-z0-9]{20,}\b",
+    r"\brk_test_[A-Za-z0-9]{20,}\b",
+    r"\bsk_test_[A-Za-z0-9]{20,}\b",
+    r"\bpk_test_[A-Za-z0-9]{20,}\b",
+    r"\bshpat_[a-fA-F0-9]{32}\b",                              // Shopify
+    r"\bshpss_[a-fA-F0-9]{32}\b",
+    r"\bshpca_[a-fA-F0-9]{32}\b",
+    r"\bshppa_[a-fA-F0-9]{32}\b",
+    r"\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}\b",         // SendGrid
+    r"\bSK[a-f0-9]{32}\b",                                     // Twilio API key
+    r"\bkey-[a-f0-9]{32}\b",                                   // Mailgun
+    r"\b[a-f0-9]{32}-us[0-9]{1,2}\b",                          // Mailchimp
+    r"\bdop_v1_[a-f0-9]{64}\b",                                // DigitalOcean
+    r"\bhf_[A-Za-z0-9]{30,}\b",                                // Hugging Face
+    r"\bnpm_[A-Za-z0-9]{36}\b",                                // npm
+    r"\bpypi-AgEI[A-Za-z0-9_\-]{50,}",                         // PyPI upload token
+    r"\bdckr_pat_[A-Za-z0-9_\-]{20,}",                         // Docker Hub PAT
+    r"\b\d{8,10}:[A-Za-z0-9_\-]{35}\b",                        // Telegram bot token
+    r"https://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9_\-]+",     // Discord webhook
+    r"https://discordapp\.com/api/webhooks/[0-9]+/[A-Za-z0-9_\-]+",
+];
+
+/// JWT (`eyJ….eyJ….sig`) — the one non-`API_KEY` alternative; appended last, so its index is
+/// `API_PATTERNS.len()`. No internal `|`, so it stays a single alternative.
+const JWT_PATTERN: &str =
+    r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\b";
 
 fn pats() -> Option<&'static Pats> {
     static P: OnceLock<Option<Pats>> = OnceLock::new();
     P.get_or_init(|| {
-        // Provider credential prefixes — shape-only (no live verification). Each ⇒ `API_KEY`,
-        // except JWT. `(?:a|b)` groups are written as top-level alternation; `(?:x)?` optionals are
-        // absorbed into the trailing class where the chars overlap.
-        let key = |re: &str| Regex::new(re).map(|r| ("API_KEY", r));
-        Some(Pats {
-            keys: vec![
-                key(r"sk-ant-[A-Za-z0-9\-]{20,}").ok()?,                 // Anthropic
-                key(r"\bsk-[A-Za-z0-9_\-]{20,}").ok()?,                  // OpenAI (incl. sk-proj-)
-                key(r"\bgithub_pat_[A-Za-z0-9_]{20,}").ok()?,           // GitHub fine-grained PAT
-                key(r"\bgh[posru]_[A-Za-z0-9]{20,}\b").ok()?,           // GitHub classic/oauth/server
-                key(r"\bglpat-[A-Za-z0-9_\-]{20,}").ok()?,             // GitLab PAT
-                key(r"\bAKIA[A-Z0-9]{16}\b").ok()?,                    // AWS access key id
-                key(r"\bASIA[A-Z0-9]{16}\b").ok()?,                    // AWS temp access key id
-                key(r"\bAIza[0-9A-Za-z\-_]{20,}\b").ok()?,             // Google API key
-                key(r"\bya29\.[0-9A-Za-z\-_]{20,}").ok()?,             // Google OAuth token
-                key(r"\bxox[baprse]-[A-Za-z0-9\-]{10,}").ok()?,        // Slack token
-                key(r"https://hooks\.slack\.com/services/[A-Za-z0-9/]{20,}").ok()?, // Slack webhook
-                key(r"\brk_live_[A-Za-z0-9]{20,}\b").ok()?,            // Stripe (restricted/live)
-                key(r"\bsk_live_[A-Za-z0-9]{20,}\b").ok()?,
-                key(r"\bpk_live_[A-Za-z0-9]{20,}\b").ok()?,
-                key(r"\brk_test_[A-Za-z0-9]{20,}\b").ok()?,
-                key(r"\bsk_test_[A-Za-z0-9]{20,}\b").ok()?,
-                key(r"\bpk_test_[A-Za-z0-9]{20,}\b").ok()?,
-                key(r"\bshpat_[a-fA-F0-9]{32}\b").ok()?,               // Shopify
-                key(r"\bshpss_[a-fA-F0-9]{32}\b").ok()?,
-                key(r"\bshpca_[a-fA-F0-9]{32}\b").ok()?,
-                key(r"\bshppa_[a-fA-F0-9]{32}\b").ok()?,
-                key(r"\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}\b").ok()?, // SendGrid
-                key(r"\bSK[a-f0-9]{32}\b").ok()?,                      // Twilio API key
-                key(r"\bkey-[a-f0-9]{32}\b").ok()?,                    // Mailgun
-                key(r"\b[a-f0-9]{32}-us[0-9]{1,2}\b").ok()?,           // Mailchimp
-                key(r"\bdop_v1_[a-f0-9]{64}\b").ok()?,                 // DigitalOcean
-                key(r"\bhf_[A-Za-z0-9]{30,}\b").ok()?,                 // Hugging Face
-                key(r"\bnpm_[A-Za-z0-9]{36}\b").ok()?,                 // npm
-                key(r"\bpypi-AgEI[A-Za-z0-9_\-]{50,}").ok()?,          // PyPI upload token
-                key(r"\bdckr_pat_[A-Za-z0-9_\-]{20,}").ok()?,         // Docker Hub PAT
-                key(r"\b\d{8,10}:[A-Za-z0-9_\-]{35}\b").ok()?,        // Telegram bot token
-                key(r"https://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9_\-]+").ok()?, // Discord webhook
-                key(r"https://discordapp\.com/api/webhooks/[0-9]+/[A-Za-z0-9_\-]+").ok()?,
-                ("JWT", Regex::new(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\b").ok()?),
-            ],
-        })
+        // ONE combined alternation: every provider prefix, then JWT. The join order is the alt order.
+        let mut combined = API_PATTERNS.join("|");
+        combined.push('|');
+        combined.push_str(JWT_PATTERN);
+        let re = Regex::new(&combined).ok()?;
+        let mut kinds: Vec<&'static str> = vec!["API_KEY"; API_PATTERNS.len()];
+        kinds.push("JWT");
+        Some(Pats { re, kinds })
     })
     .as_ref()
 }
@@ -188,10 +205,10 @@ pub fn scan(text: &str) -> Vec<Span> {
     for (s, e) in pem_blocks(t) {
         out.push(Span::at("PRIVATE_KEY", s, e, 1.0));
     }
-    for (ty, re) in &p.keys {
-        for m in re.find_iter(t) {
-            out.push(Span::at(ty, m.start, m.end, 1.0));
-        }
+    // ONE pass over every provider prefix + JWT; the alt index dispatches to the entity type.
+    for (m, ai) in p.re.find_iter_tagged(t) {
+        let ty = p.kinds.get(ai).copied().unwrap_or("API_KEY");
+        out.push(Span::at(ty, m.start, m.end, 1.0));
     }
     for (s, e) in url_cred_values(t) {
         out.push(Span::at("SECRET", s, e, 1.0)); // password in a connection-string URL

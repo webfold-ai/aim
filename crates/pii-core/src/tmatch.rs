@@ -62,6 +62,10 @@ pub struct Regex {
     has_class: bool,
     /// per-alt: `Some(bytes)` if the alt is a single literal — verified by inline compare
     pure_lit: Vec<Option<Vec<u8>>>,
+    /// the union prefilter: `true` for any byte that could START some alternative (literal first
+    /// bytes ∪ `class_first`). The cheap O(1) prose skip — the streaming "certify the rest once":
+    /// a byte not here can begin no match, so the tagged walk advances past it without a hash.
+    first_byte: Box<[bool; 256]>,
     anchored_start: bool,
     anchored_end: bool,
     src: String,
@@ -456,6 +460,19 @@ impl Regex {
         }
         let has_lit = !lit_prefixes.is_empty();
         let has_class = !class_alts.is_empty();
+        // the union prefilter: a literal alt can only start at its first byte; a class alt only where
+        // class_first allows. Their union is every byte that could begin ANY alternative.
+        let mut first_byte = Box::new([false; 256]);
+        for (_, v) in &lit_prefixes {
+            if let Some(&b0) = v.first() {
+                first_byte[b0 as usize] = true;
+            }
+        }
+        for b in 0..256 {
+            if class_first[b] {
+                first_byte[b] = true;
+            }
+        }
         let pure_lit: Vec<Option<Vec<u8>>> = alts
             .iter()
             .map(|segs| match segs.first() {
@@ -474,6 +491,7 @@ impl Regex {
             class_alts,
             has_class,
             pure_lit,
+            first_byte,
             anchored_start,
             anchored_end,
             src: pat.to_string(),
@@ -630,6 +648,83 @@ impl Regex {
         out
     }
 
+    /// Every match of every alternative, each **tagged with its alternative index** — ONE walk.
+    ///
+    /// Where [`find_iter`](Self::find_iter) is type-blind (leftmost, non-overlapping, the longest
+    /// alt wins and the rest are lost), this is the dispatch form: at each position the *same*
+    /// membership GET (`lit_seen`/`lit_map`) and class GET fire once, and **every** alternative that
+    /// matches there is emitted with its index — so one combined pattern over N recognizers replaces
+    /// N separate scans, the prose touched once (the streaming law: read each flaw at its coordinate,
+    /// never re-scan the rest). The caller maps the index → entity type / validator (the dense-array
+    /// dispatch, `HashTrinity.lean`'s B/Map face on an array carrier).
+    ///
+    /// At each start it emits **every** matching alternative (the overlaps the downstream merge
+    /// needs), then **jumps past the longest** match — like [`find_iter`](Self::find_iter), but
+    /// tagged and overlap-preserving. Every supported alternative is `\b`-anchored or literal-led, so
+    /// nothing starts inside a matched token: jumping past the longest is the faithful union of the
+    /// per-alternative `find_iter`s, and it skips dense runs at one match per run, not one per byte.
+    #[must_use]
+    pub fn find_iter_tagged(&self, hay: &[u8]) -> Vec<(Match, usize)> {
+        let mut out = Vec::new();
+        let n = hay.len();
+        let kmask = if self.k >= 8 { u64::MAX } else { (1u64 << (8 * self.k)) - 1 };
+        let shift = 64 - self.lit_bits;
+        let mut i = 0;
+        while i <= n {
+            if self.anchored_start && i != 0 {
+                break;
+            }
+            // certify the rest cheaply: a byte that starts no alternative is skipped with one bool
+            // read, never a hash (the streaming law — the prose is the rest, touched once, O(1)).
+            if i < n && !self.first_byte[hay[i] as usize] {
+                i += 1;
+                continue;
+            }
+            let before = out.len();
+            let mut maxend = i;
+            // literal-led: ONE membership GET tells which literal alternatives could start here.
+            if self.has_lit && i + self.k <= n {
+                let w = window(hay, i, kmask);
+                let s = (w.wrapping_mul(C) >> shift) as usize;
+                if self.lit_seen[s >> 6] & (1u64 << (s & 63)) != 0 {
+                    if let Some(ais) = self.lit_map.get(&w) {
+                        for &ai in ais {
+                            let end = match &self.pure_lit[ai] {
+                                Some(lit)
+                                    if i + lit.len() <= n && &hay[i..i + lit.len()] == lit.as_slice() =>
+                                {
+                                    Some(i + lit.len())
+                                }
+                                Some(_) => None,
+                                None => match_segs(&self.alts[ai], hay, i),
+                            };
+                            if let Some(end) = end {
+                                if !self.anchored_end || end == n {
+                                    out.push((Match { start: i, end }, ai));
+                                    maxend = maxend.max(end);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // class-led: the stateless class GET, then verify each class alternative.
+            if self.has_class && i < n && self.class_first[hay[i] as usize] {
+                for &ai in &self.class_alts {
+                    if let Some(end) = match_segs(&self.alts[ai], hay, i) {
+                        if !self.anchored_end || end == n {
+                            out.push((Match { start: i, end }, ai));
+                            maxend = maxend.max(end);
+                        }
+                    }
+                }
+            }
+            // jump past the longest match at this start (one match per run, not one per byte).
+            i = if out.len() > before && maxend > i { maxend } else { i + 1 };
+        }
+        out
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.src
@@ -663,5 +758,22 @@ mod tests {
             spans(r"sk-ant-[A-Za-z0-9\-]{20,}", "k sk-ant-api03-AAAAAAAAAAAAAAAAAAAA z"),
             vec![(2, 35)]
         );
+    }
+
+    #[test]
+    fn tagged_dispatch_keeps_alt_index_and_all_overlaps() {
+        // one combined pattern, three alternatives — the index is the join order (the dispatch key).
+        // The `sk-` classes include `-` (as the real Anthropic/OpenAI patterns do), so both span the
+        // whole `sk-ant-abc123` and the overlap is genuine.
+        let re =
+            Regex::new(r"\bAKIA[A-Z0-9]{6}\b|\bsk-[a-z0-9\-]{6,}|\bsk-ant-[a-z0-9\-]{6,}").unwrap();
+        let hay = b"id AKIA12CD34 key sk-ant-abc123 end";
+        let tagged = re.find_iter_tagged(hay);
+        // AKIA... -> alt 0
+        assert!(tagged.iter().any(|(m, a)| *a == 0 && m.start == 3));
+        // sk-ant-abc123 matches BOTH alt 1 (sk-) and alt 2 (sk-ant-) — the overlap is preserved,
+        // not collapsed to the longest. Downstream merge resolves it; the dispatch must see both.
+        assert!(tagged.iter().any(|(m, a)| *a == 1 && m.start == 18));
+        assert!(tagged.iter().any(|(m, a)| *a == 2 && m.start == 18));
     }
 }
