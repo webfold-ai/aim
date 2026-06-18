@@ -1,0 +1,7 @@
+# worker-build forces wasm-bindgen's abort handler (`--force-enable-abort-handler`),
+# whose catch wrappers need the wasm `reference-types` feature (an externref table).
+# Recent rustc doesn't enable it by default for wasm32-unknown-unknown, so do it
+# here — otherwise `worker-build` fails with "externref table required for catch
+# wrappers".
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+reference-types,+multivalue"]

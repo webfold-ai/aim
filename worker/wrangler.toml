@@ -1,0 +1,26 @@
+# Cloudflare Worker config for pii-worker.
+#
+# `wrangler deploy` builds the Rust worker to wasm (via the [build] command) and
+# uploads it together with the static web app in ./public (the [assets] block).
+#
+#   POST /redact        -> the worker (pademelon contract)
+#   GET  /healthz        -> the worker ("ok")
+#   everything else      -> the static Dioxus web app (served by Cloudflare's
+#                           asset CDN; the worker forwards misses to it so that
+#                           client-side routes resolve to index.html)
+#
+# Build the static app into ./public first:  ./build-assets.sh   (see README.md)
+name = "pii-redactor"
+main = "build/worker/shim.mjs"
+compatibility_date = "2024-11-01"
+
+[build]
+# ./build.sh wraps `worker-build --release` to work around a worker-build 0.8.5 /
+# wasm-bindgen 0.2.125 incompatibility — see the comment in build.sh.
+command = "./build.sh"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# Client-side-routed SPA: unmatched paths resolve to index.html (200).
+not_found_handling = "single-page-application"
