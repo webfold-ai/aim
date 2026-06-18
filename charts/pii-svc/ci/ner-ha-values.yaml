@@ -1,0 +1,58 @@
+# CI permutation: the works — NER on a PVC cache, HPA, NetworkPolicy, Ingress,
+# and an HTTPRoute attached to an existing Gateway. Exercises every template.
+replicaCount: 3
+config:
+  ner:
+    enabled: true
+  resonance:
+    enabled: true
+  identity:
+    terms: "ACME Corp;jdoe"
+modelCache:
+  type: pvc
+  pvc:
+    size: "8Gi"
+    accessModes:
+      - ReadWriteMany
+resources:
+  requests:
+    cpu: "500m"
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 12
+pdb:
+  enabled: true
+  maxUnavailable: 1
+  minAvailable: ""
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: pii.internal
+      paths:
+        - path: /
+          pathType: Prefix
+networkPolicy:
+  enabled: true
+  egress:
+    enabled: true
+    rules:
+      - to: []
+        ports:
+          - port: 443
+            protocol: TCP
+gateway:
+  enabled: true
+  parentRefs:
+    - name: shared-gateway
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
+    - pii.example.com
+otel:
+  endpoint: "http://otel-collector.observability:4318"

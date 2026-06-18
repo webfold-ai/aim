@@ -24,15 +24,26 @@ requires `Authorization: Bearer <token>`.
 
 ## How it detects
 
-Four passes, then merge — on overlap the **longer span wins**:
+Five passes (the fifth opt-in), then merge — on overlap the **longer span wins**:
 
-1. **Deterministic regex + checksum** (`pii-core::regex_pass`, score `1.0`, IPs
-   `0.9`):
-   `EMAIL_ADDRESS`, `IP_ADDRESS` (IPv4), `PHONE_NUMBER` (AU formats),
-   `CREDIT_CARD` (Luhn-validated), `AU_TFN` (9 digits, weighted mod-11 — weights
-   1,4,3,7,5,8,6,9,10), `AU_ABN` (11 digits, subtract 1 from the first digit
-   then weighted mod-89 — weights 10,1,3,5,7,9,11,13,15,17,19), `AU_MEDICARE`
-   (weights 1,3,7,9,1,3,7,9 on the first 8 digits, sum % 10 == 9th digit).
+1. **Deterministic regex + checksum** (`pii-core::regex_pass` + `pii-core::intl`,
+   score `1.0`, IPs / shape-only IDs `0.9`):
+   `EMAIL_ADDRESS`, `IP_ADDRESS` (IPv4 **and** IPv6), `PHONE_NUMBER` (AU, US/NANP,
+   and international E.164), `CREDIT_CARD` (Luhn-validated), `AU_TFN` (9 digits,
+   weighted mod-11 — weights 1,4,3,7,5,8,6,9,10), `AU_ABN` (11 digits, subtract 1
+   from the first digit then weighted mod-89 — weights
+   10,1,3,5,7,9,11,13,15,17,19), `AU_MEDICARE` (weights 1,3,7,9,1,3,7,9 on the
+   first 8 digits, sum % 10 == 9th digit).
+
+   **International identifiers** (`pii-core::intl`) — checksum-validated where a
+   public algorithm exists (ISO 7064, Verhoeff, Luhn, mod-11 / mod-97): `US_SSN`,
+   `IBAN`, `UK_NHS` / `UK_NINO`, `ES_DNI` / `ES_NIE`, `FR_NIR`, `PL_PESEL` /
+   `PL_NIP`, `NL_BSN`, `DE_STEUER_ID`, `IT_CF`, `KR_RRN`, `SG_NRIC`, `CN_RIC`,
+   `IN_PAN` / `IN_AADHAAR`, `JP_MYNUMBER` / `JP_CORP`, `TR_TCKN`, `TH_NID`,
+   `TW_NID`, `NZ_IRD`, `IL_ID`, `AE_EID`, `SA_ID`, plus `URL`. Locales with no
+   public checksum (`ID_NIK`, `MY_NRIC`, `VN_CCCD`, `PH_TIN`) and collision-prone
+   bare-digit IDs are **context-gated** — only emitted near a matching keyword —
+   to hold precision.
 
 2. **Secrets / credentials** (`pii-core::secrets`, score `1.0`):
    PEM private-key blocks (`PRIVATE_KEY`), provider API-key prefixes (Anthropic,
@@ -145,6 +156,31 @@ cosign verify ghcr.io/sanguinehost/pii-svc:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+### Kubernetes (Helm)
+
+A production Helm chart lives in [`charts/pii-svc/`](charts/pii-svc/) — a
+highly-available deployment exposed through the **Gateway API** (an `HTTPRoute`),
+with an HPA, a PodDisruptionBudget, soft pod-anti-affinity, and hardened
+pod-security defaults (non-root, read-only root FS, dropped capabilities).
+
+```bash
+# deterministic tier (no model) — fast, offline, trivially HA
+helm install pii-svc charts/pii-svc -n pii --create-namespace \
+  --set auth.token="$(openssl rand -hex 32)"
+
+# expose it through your cluster Gateway
+helm upgrade pii-svc charts/pii-svc -n pii \
+  --set gateway.enabled=true \
+  --set gateway.parentRefs[0].name=public-gateway \
+  --set gateway.parentRefs[0].namespace=gateway-system \
+  --set 'gateway.hostnames[0]=pii.example.com'
+```
+
+NER is **off by default** in the chart (the deterministic tier needs no model and
+cold-starts fast); enable it with `--set config.ner.enabled=true` and budget the
+startup probe for the first-boot model download. Full values + HA / NER guidance:
+[`charts/pii-svc/README.md`](charts/pii-svc/README.md).
+
 ### Without Docker
 
 ```bash
@@ -249,8 +285,8 @@ separate [`apps`](.github/workflows/apps.yml) CI workflow.
 ## Layout
 
 ```
-Cargo.toml                      workspace root (resolver 2; members = crates/*; excludes app/, worker/)
-crates/pii-core/                lib: regex+checksum, secrets, identity denylist, NER, span-merge, wire types
+Cargo.toml                      workspace root (resolver 2; members = crates/*)
+crates/pii-core/                lib: regex+checksum, international IDs (intl), secrets, identity denylist, NER, resonance web, span-merge, hash, wire types
 crates/pii-svc/                 bin: the axum HTTP server (GET /healthz, POST /redact, optional bearer auth)
 crates/pii-client/              lib: async Rust SDK for the HTTP API
 app/                            Dioxus app (web/desktop/android/ios) — redacts on-device, no auth
@@ -261,7 +297,8 @@ docker-compose.yml              the pii-svc service + pii-model-cache volume; 12
 .env.example                    env for compose
 deny.toml                       cargo-deny — permissive licences only, vulnerabilities denied
 deploy/                         OpenTofu (Proxmox VM) + Ansible (deploy the compose stack)
-.github/workflows/              ci (fmt/clippy/test/deny), codeql, semgrep, release, scan
+charts/pii-svc/                 Helm chart — HA Kubernetes deploy via Gateway API (HTTPRoute), HPA, PDB
+.github/workflows/              ci (fmt/clippy/test/deny), codeql, semgrep, release, scan, helm
 ```
 
 ### Env vars

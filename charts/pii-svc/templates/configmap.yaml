@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pii-svc.fullname" . }}
+  labels:
+    {{- include "pii-svc.labels" . | nindent 4 }}
+data:
+  PII_SVC_PORT: {{ .Values.config.port | quote }}
+  PII_REGEX: {{ .Values.config.regex | quote }}
+  PII_NER: {{ .Values.config.ner.enabled | quote }}
+  PII_MODEL_ID: {{ .Values.config.ner.modelId | quote }}
+  PII_RESONANCE: {{ .Values.config.resonance.enabled | quote }}
+  {{- with .Values.config.resonance.prosePath }}
+  PII_RESONANCE_PROSE: {{ . | quote }}
+  {{- end }}
+  PII_IDENTITY: {{ .Values.config.identity.enabled | quote }}
+  {{- with .Values.config.identity.terms }}
+  PII_IDENTITY_TERMS: {{ . | quote }}
+  {{- end }}
+  RUST_LOG: {{ .Values.config.logLevel | quote }}
+  {{- if .Values.config.ner.enabled }}
+  HF_HOME: /var/cache/pii-model
+  {{- end }}
+  {{- with .Values.otel.endpoint }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ . | quote }}
+  OTEL_SERVICE_NAME: {{ $.Values.otel.serviceName | quote }}
+  {{- end }}

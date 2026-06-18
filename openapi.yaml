@@ -85,7 +85,7 @@ paths:
                         end: 60
                         score: 0.9
         '400':
-          description: Body was not the expected `{ "text": "..." }` JSON shape.
+          description: 'Body was not the expected `{ "text": "..." }` JSON shape.'
           content:
             text/plain:
               schema:
@@ -142,12 +142,15 @@ components:
           type: string
           description: |
             Label of the detected entity. Stable identifiers from the
-            deterministic passes (`EMAIL_ADDRESS`, `IP_ADDRESS`,
-            `PHONE_NUMBER`, `CREDIT_CARD`, `AU_TFN`, `AU_ABN`,
-            `AU_MEDICARE`, `PRIVATE_KEY`, `API_KEY`, `JWT`, `SECRET`,
-            `PERSON`, `USERNAME`, `HOST`) or any label emitted by the
-            GLiNER-PII model.
-          examples: [EMAIL_ADDRESS, AU_TFN, PERSON, API_KEY]
+            deterministic passes — `EMAIL_ADDRESS`, `IP_ADDRESS` (IPv4/IPv6),
+            `PHONE_NUMBER`, `CREDIT_CARD`, the Australian IDs `AU_TFN` /
+            `AU_ABN` / `AU_MEDICARE`, the international IDs from `pii-core::intl`
+            (`US_SSN`, `IBAN`, `UK_NHS`, `FR_NIR`, `DE_STEUER_ID`, `IN_AADHAAR`,
+            `JP_MYNUMBER`, … see `crates/pii-core/src/intl.rs` for the full set),
+            the credential labels `PRIVATE_KEY` / `API_KEY` / `JWT` / `SECRET`,
+            and the identity labels `PERSON` / `USERNAME` / `HOST` — or any
+            label emitted by the GLiNER-PII model.
+          examples: [EMAIL_ADDRESS, AU_TFN, US_SSN, IBAN, PERSON, API_KEY]
         start:
           type: integer
           minimum: 0

@@ -1,0 +1,10 @@
+# CI permutation: Gateway API edge with the chart creating its own Gateway.
+# Renders Gateway + HTTPRoute on top of the base resources.
+auth:
+  token: "ci-test-token-not-a-real-secret"
+gateway:
+  enabled: true
+  create: true
+  gatewayClassName: envoy
+  hostnames:
+    - pii.example.com
