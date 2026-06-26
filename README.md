@@ -1,5 +1,7 @@
 # AIM — Agent Identity Management
 
+![aim social preview](assets/social-card.png)
+
 **A Non-Human Identity (NHI) provider + RFC 8693 token-exchange
 broker.**
 
