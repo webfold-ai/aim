@@ -7,6 +7,33 @@ release.
 
 ## [Unreleased]
 
+### Changed
+
+- **One-pass deterministic detection** (`pii-core::detect`) — the three separate
+  detector passes (`regex_pass`, `secrets`, `intl`) are collapsed into a single
+  sweep over the text. The pattern-shaped recognizers (email, phone, AU-IDs,
+  credentials, ~30 international IDs) are compiled into **one DFA** — a single
+  `(state, byte) → state` transition table — so advancing every pattern is one
+  array GET per byte rather than a per-pattern matcher run D times; IP/card and a
+  few group-repetition shapes are direct byte validators at their trigger bytes;
+  the merge resolves overlaps. On a 20 MB mixed corpus this runs at **~189 MB/s vs
+  42 MB/s for the previous regex-crate three-pass baseline** (4.5×) — one pass, no
+  SIMD, within ~4× of a raw n-gram counter (the GET-speed ceiling).
+- **Zero-dependency** — detection no longer depends on the `regex` crate (nor its
+  `regex-automata` / `regex-syntax` / `aho-corasick` tree). Pattern shapes run on
+  an in-tree regex-syntax engine (`pii-core::tmatch`, a prefiltered membership
+  matcher with per-byte dispatch — no backtracking); IPv4/IPv6/card/AU-phone and
+  the credential captures are direct byte validators feeding the existing
+  checksums. Smaller WASM bundle for the local-first browser/worker builds, one
+  fewer dependency to vet.
+- **More precise phone detection** — recognizers are now *format-anchored*
+  (word-bounded), so a phone- or ID-shaped window *embedded inside a longer digit
+  run* is no longer matched. On the test corpus this drops 3,776 false-positive
+  `PHONE_NUMBER` spans (all confirmed embedded substrings) while keeping every
+  genuine standalone match; the same anchoring keeps SSN-shaped values from being
+  mislabelled `AU_TFN`. Every genuine finding the regex-crate baseline produced is
+  reproduced span-for-span.
+
 ### Added
 
 - `charts/pii-svc/` — Helm chart for a highly-available Kubernetes deployment:

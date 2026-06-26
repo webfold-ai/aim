@@ -14,414 +14,13 @@
 //! More locales are added by extending [`recognizers`] — the engine wiring does not change.
 //! See `docs/INTL_PII_STRATEGY.md` for the consolidation sources + per-locale algorithms.
 
-use std::sync::OnceLock;
 
-use regex::{Regex, RegexSet};
-
-use crate::hash::{first_merge, insert_with_ord, OMap};
-use crate::merge::Span;
-
-/// A validated recognizer whose candidate is an *irregular* token — separators, embedded letters,
-/// or a URL — matched by its own `re`. The pure bare-digit-run recognizers (`\b\d{N}\b`) do **not**
-/// live here; they share one stream pass in [`DigitRec`], dispatched by run length (the GET).
-struct Recognizer {
-    entity_type: &'static str,
-    re: Regex,
-    validate: fn(&str) -> bool,
-    score: f32,
-    /// Per-match keyword window check (within [`CONTEXT_WINDOW`] bytes of the candidate).
-    context: Option<Regex>,
-    /// Position in the original recognizer table — the emission order. Spans are keyed `(order,
-    /// start)` in the ordered table (`OMap`), so the result is `(table order, text order)` exactly
-    /// — the input order the merge tie-break resolves on — span-for-span identical, no sort call.
-    order: usize,
-}
-
-/// A bare-digit-run recognizer: the original `\b\d{len}\b` (optionally constrained on the leading
-/// digit). All of them ride the single `\b\d{6,18}\b` stream pass; a run's length is the **GET**
-/// key into [`Registry::by_len`] — a *dense-array* carrier (the carrier note: a dense `6..18` key
-/// is the dictionary face on an array, no hash), so each digit run is read once at its coordinate
-/// and dispatched in O(1), instead of one full re-scan per recognizer.
-struct DigitRec {
-    entity_type: &'static str,
-    leading: fn(u8) -> bool,
-    validate: fn(&str) -> bool,
-    score: f32,
-    context: Option<Regex>,
-    order: usize,
-}
-
-/// Bytes scanned either side of a candidate when a recognizer is context-gated.
-const CONTEXT_WINDOW: usize = 40;
-
-fn always(_: &str) -> bool {
-    true
-}
-fn lead_any(_: u8) -> bool {
-    true
-}
-fn lead_12(b: u8) -> bool {
-    b == b'1' || b == b'2'
-}
-fn lead_1to9(b: u8) -> bool {
-    (b'1'..=b'9').contains(&b)
-}
-
-/// The registry: the irregular recognizers (`recs`) with a candidate-presence `RegexSet`, and the
-/// bare-digit family on the dense-array carrier `by_len` sharing the single `digit_re` stream pass.
-struct Registry {
-    recs: Vec<Recognizer>,
-    set: Option<RegexSet>,
-    digit_re: Option<Regex>,
-    by_len: Vec<Vec<DigitRec>>,
-}
-
-#[allow(clippy::too_many_lines)] // a flat registry table reads better as one list
-fn registry() -> &'static Registry {
-    static R: OnceLock<Registry> = OnceLock::new();
-    R.get_or_init(|| {
-        let cre = |kw: &str| Regex::new(kw).ok();
-
-        // The bare-digit family on a DENSE-ARRAY carrier (length → recognizers). Building is the
-        // Graph face on the array carrier — `push` is the `++` link merge. `order` is the original
-        // table position (digit slots 5,6,8,9,17,18,19,23,25,26,28); the GET is `by_len[len]`.
-        let mut by_len: Vec<Vec<DigitRec>> = (0..19).map(|_| Vec::new()).collect();
-        let mut dr = |entity_type,
-                      len: usize,
-                      leading: fn(u8) -> bool,
-                      validate: fn(&str) -> bool,
-                      score,
-                      kw: Option<&str>,
-                      order| {
-            by_len[len].push(DigitRec {
-                entity_type,
-                leading,
-                validate,
-                score,
-                context: kw.and_then(cre),
-                order,
-            });
-        };
-        dr("FR_NIR", 15, lead_12, nir_ok, 1.0, None, 5);
-        dr(
-            "PL_PESEL",
-            11,
-            lead_any,
-            pesel_ok,
-            0.9,
-            Some(r"(?i)\bpesel\b"),
-            6,
-        );
-        dr("NL_BSN", 9, lead_any, bsn_ok, 0.9, Some(r"(?i)\bbsn\b"), 8);
-        dr(
-            "DE_STEUER_ID",
-            11,
-            lead_any,
-            de_idnr_ok,
-            0.9,
-            Some(r"(?i)\b(?:steuer|idnr)\b"),
-            9,
-        );
-        dr(
-            "JP_MYNUMBER",
-            12,
-            lead_any,
-            jp_mynumber_ok,
-            0.9,
-            Some(r"(?i)\b(?:my[ -]?number|individual number)\b"),
-            17,
-        );
-        dr(
-            "JP_CORP",
-            13,
-            lead_any,
-            jp_corp_ok,
-            0.9,
-            Some(r"(?i)\b(?:corporate number|h(?:ou|o)jin)\b"),
-            18,
-        );
-        dr(
-            "TR_TCKN",
-            11,
-            lead_1to9,
-            tr_tckn_ok,
-            0.9,
-            Some(r"(?i)\b(?:tckn|kimlik|t\.?c\.?)\b"),
-            19,
-        );
-        dr(
-            "IL_ID",
-            9,
-            lead_any,
-            il_id_ok,
-            0.85,
-            Some(r"(?i)\b(?:teudat|zehut|israeli?)\b"),
-            23,
-        );
-        dr(
-            "SA_ID",
-            10,
-            lead_12,
-            sa_id_ok,
-            0.85,
-            Some(r"(?i)\b(?:iqama|saudi|national id)\b"),
-            25,
-        );
-        dr(
-            "ID_NIK",
-            16,
-            lead_any,
-            id_nik_ok,
-            0.7,
-            Some(r"(?i)\b(?:nik|ktp)\b"),
-            26,
-        );
-        dr(
-            "VN_CCCD",
-            12,
-            lead_any,
-            vn_cccd_ok,
-            0.6,
-            Some(r"(?i)\b(?:cccd|cmnd|can cuoc)\b"),
-            28,
-        );
-
-        // The irregular recognizers (separators / embedded letters / URL): own regex, own scan.
-        // `order` skips the digit-family slots. A bad regex is dropped rather than poisoning the set.
-        let rec =
-            |entity_type, re: &str, validate: fn(&str) -> bool, score, kw: Option<&str>, order| {
-                Regex::new(re).ok().map(|re| Recognizer {
-                    entity_type,
-                    re,
-                    validate,
-                    score,
-                    context: kw.and_then(cre),
-                    order,
-                })
-            };
-        let recs: Vec<Recognizer> = [
-            rec(
-                "US_SSN",
-                r"\b\d{3}[ -]\d{2}[ -]\d{4}\b",
-                ssn_ok,
-                1.0,
-                None,
-                0,
-            ),
-            rec(
-                "IBAN",
-                r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b",
-                iban_ok,
-                1.0,
-                None,
-                1,
-            ),
-            rec(
-                "UK_NHS",
-                r"\b\d{3}[ -]?\d{3}[ -]?\d{4}\b",
-                nhs_ok,
-                1.0,
-                None,
-                2,
-            ),
-            rec("ES_DNI", r"\b\d{8}[A-Za-z]\b", dni_ok, 1.0, None, 3),
-            rec("ES_NIE", r"\b[XYZxyz]\d{7}[A-Za-z]\b", nie_ok, 1.0, None, 4),
-            rec(
-                "PL_NIP",
-                r"\b\d{10}\b|\b\d{3}-\d{3}-\d{2}-\d{2}\b|\b\d{3}-\d{2}-\d{2}-\d{3}\b",
-                nip_ok,
-                0.9,
-                Some(r"(?i)\bnip\b"),
-                7,
-            ),
-            rec(
-                "IT_CF",
-                r"\b[A-Za-z]{6}\d{2}[A-Za-z]\d{2}[A-Za-z]\d{3}[A-Za-z]\b",
-                codice_fiscale_ok,
-                1.0,
-                None,
-                10,
-            ),
-            rec("KR_RRN", r"\b\d{6}[ -]?\d{7}\b", rrn_ok, 1.0, None, 11),
-            rec(
-                "SG_NRIC",
-                r"\b[STFGMstfgm]\d{7}[A-Za-z]\b",
-                sg_nric_ok,
-                0.95,
-                None,
-                12,
-            ),
-            rec("CN_RIC", r"\b\d{17}[\dXx]\b", cn_ric_ok, 1.0, None, 13),
-            rec("IN_PAN", r"\b[A-Z]{5}\d{4}[A-Z]\b", pan_ok, 1.0, None, 14),
-            rec(
-                "IN_AADHAAR",
-                r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b",
-                aadhaar_ok,
-                0.9,
-                Some(r"(?i)\b(?:aadhaar|aadhar|uidai)\b"),
-                15,
-            ),
-            rec(
-                "UK_NINO",
-                r"\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z][ ]?\d{2}[ ]?\d{2}[ ]?\d{2}[ ]?[A-D]\b",
-                always,
-                0.9,
-                None,
-                16,
-            ),
-            rec(
-                "TH_NID",
-                r"\b\d[ -]?\d{4}[ -]?\d{5}[ -]?\d{2}[ -]?\d\b",
-                th_nid_ok,
-                1.0,
-                None,
-                20,
-            ),
-            rec("TW_NID", r"\b[A-Z][12]\d{8}\b", tw_nid_ok, 1.0, None, 21),
-            rec(
-                "NZ_IRD",
-                r"\b\d{2,3}[ -]?\d{3}[ -]?\d{3}\b",
-                nz_ird_ok,
-                0.9,
-                Some(r"(?i)\bird\b"),
-                22,
-            ),
-            rec(
-                "AE_EID",
-                r"\b784[ -]?\d{4}[ -]?\d{7}[ -]?\d\b",
-                ae_eid_ok,
-                1.0,
-                None,
-                24,
-            ),
-            rec(
-                "MY_NRIC",
-                r"\b\d{6}-?\d{2}-?\d{4}\b",
-                my_nric_ok,
-                0.7,
-                Some(r"(?i)\b(?:nric|mykad|i/?c)\b"),
-                27,
-            ),
-            rec(
-                "PH_TIN",
-                r"\b\d{3}-\d{3}-\d{3}(?:-\d{3,5})?\b",
-                always,
-                0.6,
-                Some(r"(?i)\btin\b"),
-                29,
-            ),
-            rec(
-                "URL",
-                r#"\b(?:https?://|www\.)[^\s<>"'\)\]\}]+"#,
-                always,
-                0.8,
-                None,
-                30,
-            ),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-
-        let set = RegexSet::new(recs.iter().map(|r| r.re.as_str())).ok();
-        let digit_re = Regex::new(r"\b\d{6,18}\b").ok();
-        Registry {
-            recs,
-            set,
-            digit_re,
-            by_len,
-        }
-    })
-}
-
-/// Scan `text` for international identifiers, returning a validated [`Span`] per hit.
-///
-/// The streaming one-GET form: the bare-digit family rides **one** `\b\d{6,18}\b` pass over the
-/// stream, and each run is read once at its coordinate and dispatched by length through the
-/// dense-array GET `by_len` — instead of one full re-scan per recognizer. The irregular
-/// recognizers keep their own regex, prefiltered by the combined `RegexSet` query. Every hit is
-/// emitted into the **ordered table** keyed `(table order, text order)`, so the result is
-/// span-for-span identical to the former per-recognizer loop — the ordered face, never a sort.
-#[must_use]
-pub fn scan(text: &str) -> Vec<Span> {
-    let reg = registry();
-    // The ordered table IS the emission order (recognizer table order, then text order). No sort.
-    let mut out: OMap<(usize, usize), Span> = OMap::new();
-
-    // THE GET — the digit family: ONE pass over the stream's digit runs, ONE array GET per run.
-    let digit_runs = reg.digit_re.as_ref().map(|re| re.find_iter(text));
-    for m in digit_runs.into_iter().flatten() {
-        let s = m.as_str();
-        let Some(group) = reg.by_len.get(s.len()) else {
-            continue; // s is pure ASCII digits, so byte-len == digit count
-        };
-        let first = s.as_bytes()[0];
-        for d in group {
-            if !(d.leading)(first) || !(d.validate)(s) {
-                continue;
-            }
-            if let Some(ctx) = &d.context {
-                if !context_hit(text, m.start(), m.end(), ctx) {
-                    continue;
-                }
-            }
-            insert_with_ord(
-                &mut out,
-                (d.order, m.start()),
-                Span::at(d.entity_type, m.start(), m.end(), d.score),
-                first_merge,
-            );
-        }
-    }
-
-    // The irregular recognizers — own scan, prefiltered by the combined-query GET.
-    let present = reg.set.as_ref().map(|s| s.matches(text));
-    for (idx, r) in reg.recs.iter().enumerate() {
-        if let Some(p) = &present {
-            if !p.matched(idx) {
-                continue;
-            }
-        }
-        for m in r.re.find_iter(text) {
-            if !(r.validate)(m.as_str()) {
-                continue;
-            }
-            if let Some(ctx) = &r.context {
-                if !context_hit(text, m.start(), m.end(), ctx) {
-                    continue;
-                }
-            }
-            insert_with_ord(
-                &mut out,
-                (r.order, m.start()),
-                Span::at(r.entity_type, m.start(), m.end(), r.score),
-                first_merge,
-            );
-        }
-    }
-
-    out.into_values().collect()
-}
-
-/// `true` if `ctx` matches within `CONTEXT_WINDOW` bytes around `[start, end)`
-/// (window clamped to char boundaries so arbitrary UTF-8 input is safe).
-fn context_hit(text: &str, start: usize, end: usize, ctx: &Regex) -> bool {
-    let mut lo = start.saturating_sub(CONTEXT_WINDOW);
-    while lo > 0 && !text.is_char_boundary(lo) {
-        lo -= 1;
-    }
-    let mut hi = (end + CONTEXT_WINDOW).min(text.len());
-    while hi < text.len() && !text.is_char_boundary(hi) {
-        hi += 1;
-    }
-    ctx.is_match(&text[lo..hi])
-}
 
 // --------------------------------------------------------------------------
 // validators
 // --------------------------------------------------------------------------
 
-fn digits(s: &str) -> Vec<u32> {
+pub(crate) fn digits(s: &str) -> Vec<u32> {
     s.bytes()
         .filter(u8::is_ascii_digit)
         .map(|b| u32::from(b - b'0'))
@@ -429,7 +28,7 @@ fn digits(s: &str) -> Vec<u32> {
 }
 
 /// US SSN: reject area `000`/`666`/`900–999`, group `00`, serial `0000`.
-fn ssn_ok(s: &str) -> bool {
+pub(crate) fn ssn_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 9 {
         return false;
@@ -441,7 +40,7 @@ fn ssn_ok(s: &str) -> bool {
 }
 
 /// IBAN: ISO 13616 — move the first four chars to the end, map letters A=10…Z=35, take mod 97 == 1.
-fn iban_ok(s: &str) -> bool {
+pub(crate) fn iban_ok(s: &str) -> bool {
     let raw: Vec<u8> = s
         .bytes()
         .filter(u8::is_ascii_alphanumeric)
@@ -471,7 +70,7 @@ fn iban_ok(s: &str) -> bool {
 }
 
 /// UK NHS number: Modulus 11 over the first 9 digits (weights 10..2); check digit 10 is invalid.
-fn nhs_ok(s: &str) -> bool {
+pub(crate) fn nhs_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 10 {
         return false;
@@ -482,7 +81,7 @@ fn nhs_ok(s: &str) -> bool {
 }
 
 /// Spain DNI/NIF control letter.
-fn dni_ok(s: &str) -> bool {
+pub(crate) fn dni_ok(s: &str) -> bool {
     const TABLE: &[u8; 23] = b"TRWAGMYFPDXBNJZSQVHLCKE";
     let b = s.as_bytes();
     if b.len() != 9 || !b[..8].iter().all(u8::is_ascii_digit) || !b[8].is_ascii_alphabetic() {
@@ -496,7 +95,7 @@ fn dni_ok(s: &str) -> bool {
 }
 
 /// France NIR: 13-digit body, 2-digit key = 97 - (body mod 97).
-fn nir_ok(s: &str) -> bool {
+pub(crate) fn nir_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 15 {
         return false;
@@ -507,7 +106,7 @@ fn nir_ok(s: &str) -> bool {
 }
 
 /// Poland PESEL: weighted mod-10.
-fn pesel_ok(s: &str) -> bool {
+pub(crate) fn pesel_ok(s: &str) -> bool {
     const W: [u32; 10] = [1, 3, 7, 9, 1, 3, 7, 9, 1, 3];
     let d = digits(s);
     if d.len() != 11 {
@@ -518,7 +117,7 @@ fn pesel_ok(s: &str) -> bool {
 }
 
 /// South Korea RRN: weighted mod-11.
-fn rrn_ok(s: &str) -> bool {
+pub(crate) fn rrn_ok(s: &str) -> bool {
     const W: [u32; 12] = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5];
     let d = digits(s);
     if d.len() != 13 {
@@ -529,7 +128,7 @@ fn rrn_ok(s: &str) -> bool {
 }
 
 /// China resident identity card: ISO 7064 MOD 11-2 over the first 17 digits.
-fn cn_ric_ok(s: &str) -> bool {
+pub(crate) fn cn_ric_ok(s: &str) -> bool {
     const W: [u32; 17] = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
     const MAP: &[u8; 11] = b"10X98765432";
     let b: Vec<u8> = s.bytes().filter(u8::is_ascii_alphanumeric).collect();
@@ -541,7 +140,7 @@ fn cn_ric_ok(s: &str) -> bool {
 }
 
 /// India PAN: structural `AAAAA9999A`.
-fn pan_ok(s: &str) -> bool {
+pub(crate) fn pan_ok(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 10
         && b[..5].iter().all(u8::is_ascii_uppercase)
@@ -550,7 +149,7 @@ fn pan_ok(s: &str) -> bool {
 }
 
 /// India Aadhaar: 12 digits, Verhoeff checksum (and may not start with 0 or 1).
-fn aadhaar_ok(s: &str) -> bool {
+pub(crate) fn aadhaar_ok(s: &str) -> bool {
     #[rustfmt::skip]
     const D: [[usize; 10]; 10] = [
         [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],
@@ -576,7 +175,7 @@ fn aadhaar_ok(s: &str) -> bool {
 }
 
 /// Japan My Number: 12 digits, weighted mod-11 check digit.
-fn jp_mynumber_ok(s: &str) -> bool {
+pub(crate) fn jp_mynumber_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 12 {
         return false;
@@ -592,7 +191,7 @@ fn jp_mynumber_ok(s: &str) -> bool {
 }
 
 /// Turkey TC Kimlik No: 11 digits, two derived check digits.
-fn tr_tckn_ok(s: &str) -> bool {
+pub(crate) fn tr_tckn_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 11 || d[0] == 0 {
         return false;
@@ -606,7 +205,7 @@ fn tr_tckn_ok(s: &str) -> bool {
 }
 
 /// Thailand national ID: 13 digits, weighted mod-11.
-fn th_nid_ok(s: &str) -> bool {
+pub(crate) fn th_nid_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 13 {
         return false;
@@ -616,7 +215,7 @@ fn th_nid_ok(s: &str) -> bool {
 }
 
 /// Taiwan national ID: leading letter (mapped to a 2-digit code) + 9 digits, weighted mod-10.
-fn tw_nid_ok(s: &str) -> bool {
+pub(crate) fn tw_nid_ok(s: &str) -> bool {
     let b = s.as_bytes();
     if b.len() != 10 || !b[0].is_ascii_alphabetic() || !b[1..].iter().all(u8::is_ascii_digit) {
         return false;
@@ -660,7 +259,7 @@ fn tw_nid_ok(s: &str) -> bool {
 }
 
 /// New Zealand IRD: 8–9 digits, weighted mod-11 with a fallback weight set.
-fn nz_ird_ok(s: &str) -> bool {
+pub(crate) fn nz_ird_ok(s: &str) -> bool {
     let mut d = digits(s);
     if d.len() == 8 {
         d.insert(0, 0);
@@ -687,7 +286,7 @@ fn nz_ird_ok(s: &str) -> bool {
 }
 
 /// Luhn (mod-10) over a digit slice.
-fn luhn_valid(d: &[u32]) -> bool {
+pub(crate) fn luhn_valid(d: &[u32]) -> bool {
     let mut sum = 0u32;
     for (i, &v) in d.iter().rev().enumerate() {
         let mut v = v;
@@ -703,19 +302,19 @@ fn luhn_valid(d: &[u32]) -> bool {
 }
 
 /// UAE Emirates ID: `784` + 15 digits total, Luhn (unofficial but widely used).
-fn ae_eid_ok(s: &str) -> bool {
+pub(crate) fn ae_eid_ok(s: &str) -> bool {
     let d = digits(s);
     d.len() == 15 && d[0] == 7 && d[1] == 8 && d[2] == 4 && luhn_valid(&d)
 }
 
 /// Israel Teudat Zehut: 9 digits, Luhn (zero-padded).
-fn il_id_ok(s: &str) -> bool {
+pub(crate) fn il_id_ok(s: &str) -> bool {
     let d = digits(s);
     d.len() == 9 && luhn_valid(&d)
 }
 
 /// Saudi national ID (lead `1`) / Iqama (lead `2`): 10 digits, Luhn (unofficial).
-fn sa_id_ok(s: &str) -> bool {
+pub(crate) fn sa_id_ok(s: &str) -> bool {
     let d = digits(s);
     d.len() == 10 && (d[0] == 1 || d[0] == 2) && luhn_valid(&d)
 }
@@ -723,7 +322,7 @@ fn sa_id_ok(s: &str) -> bool {
 const DNI_TABLE: &[u8; 23] = b"TRWAGMYFPDXBNJZSQVHLCKE";
 
 /// Spain NIE: X/Y/Z prefix maps to 0/1/2, then the DNI control letter.
-fn nie_ok(s: &str) -> bool {
+pub(crate) fn nie_ok(s: &str) -> bool {
     let b = s.as_bytes();
     if b.len() != 9 || !b[1..8].iter().all(u8::is_ascii_digit) || !b[8].is_ascii_alphabetic() {
         return false;
@@ -743,7 +342,7 @@ fn nie_ok(s: &str) -> bool {
 }
 
 /// Poland NIP: weighted mod-11 over the first 9 digits.
-fn nip_ok(s: &str) -> bool {
+pub(crate) fn nip_ok(s: &str) -> bool {
     const W: [u32; 9] = [6, 5, 7, 2, 3, 4, 5, 6, 7];
     let d = digits(s);
     if d.len() != 10 {
@@ -755,7 +354,7 @@ fn nip_ok(s: &str) -> bool {
 
 /// Netherlands BSN: 11-test (elfproef). `Σ weight·digit (mod 11) == last digit`, where the
 /// weights are 9..2 over the first eight digits (the last digit's −1 weight folded into the test).
-fn bsn_ok(s: &str) -> bool {
+pub(crate) fn bsn_ok(s: &str) -> bool {
     const W: [u32; 8] = [9, 8, 7, 6, 5, 4, 3, 2];
     let mut d = digits(s);
     if d.len() == 8 {
@@ -769,7 +368,7 @@ fn bsn_ok(s: &str) -> bool {
 }
 
 /// Germany Steuer-ID (IdNr): ISO 7064 MOD 11,10 check digit + the "one repeated digit" structure.
-fn de_idnr_ok(s: &str) -> bool {
+pub(crate) fn de_idnr_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 11 || d[0] == 0 {
         return false;
@@ -795,7 +394,7 @@ fn de_idnr_ok(s: &str) -> bool {
 }
 
 /// Italy Codice Fiscale: per-character odd/even value tables over the first 15 chars, mod-26 letter.
-fn codice_fiscale_ok(s: &str) -> bool {
+pub(crate) fn codice_fiscale_ok(s: &str) -> bool {
     const ODD: [u32; 26] = [
         1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24,
         23,
@@ -828,7 +427,7 @@ fn codice_fiscale_ok(s: &str) -> bool {
 
 /// Singapore NRIC/FIN: weighted mod-11 -> check letter. S/T and F/G tables are confirmed; the
 /// M-series table is unofficial, so M is accepted structurally (check letter not enforced).
-fn sg_nric_ok(s: &str) -> bool {
+pub(crate) fn sg_nric_ok(s: &str) -> bool {
     const W: [u32; 7] = [2, 7, 6, 5, 4, 3, 2];
     let b = s.as_bytes();
     if b.len() != 9 || !b[1..8].iter().all(u8::is_ascii_digit) || !b[8].is_ascii_alphabetic() {
@@ -851,7 +450,7 @@ fn sg_nric_ok(s: &str) -> bool {
 }
 
 /// Japan Corporate Number: 13 digits; the leading digit is a mod-9 check over the trailing 12.
-fn jp_corp_ok(s: &str) -> bool {
+pub(crate) fn jp_corp_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 13 {
         return false;
@@ -866,7 +465,7 @@ fn jp_corp_ok(s: &str) -> bool {
 }
 
 /// Indonesia NIK: 16 digits with an embedded `DDMMYY` birth date (day + 40 for females).
-fn id_nik_ok(s: &str) -> bool {
+pub(crate) fn id_nik_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 16 {
         return false;
@@ -878,7 +477,7 @@ fn id_nik_ok(s: &str) -> bool {
 }
 
 /// Malaysia NRIC/MyKad: 12 digits, embedded `YYMMDD` birth date (no checksum).
-fn my_nric_ok(s: &str) -> bool {
+pub(crate) fn my_nric_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 12 {
         return false;
@@ -889,7 +488,7 @@ fn my_nric_ok(s: &str) -> bool {
 }
 
 /// Vietnam CCCD: 12 digits, first 3 a province code 001–096 (no checksum).
-fn vn_cccd_ok(s: &str) -> bool {
+pub(crate) fn vn_cccd_ok(s: &str) -> bool {
     let d = digits(s);
     if d.len() != 12 {
         return false;
@@ -903,21 +502,11 @@ fn vn_cccd_ok(s: &str) -> bool {
 mod tests {
     use super::*;
 
-    fn kinds(text: &str) -> Vec<&'static str> {
-        registry()
-            .recs
-            .iter()
-            .filter(|r| r.re.find_iter(text).any(|m| (r.validate)(m.as_str())))
-            .map(|r| r.entity_type)
-            .collect()
-    }
-
     #[test]
     fn iban_valid_and_invalid() {
         assert!(iban_ok("GB82 WEST 1234 5698 7654 32"));
         assert!(iban_ok("DE89370400440532013000"));
         assert!(!iban_ok("GB82 WEST 1234 5698 7654 33")); // bad check digits
-        assert!(kinds("pay to GB82 WEST 1234 5698 7654 32 today").contains(&"IBAN"));
     }
 
     #[test]
@@ -947,11 +536,6 @@ mod tests {
         assert!(!pan_ok("ABCDE12345"));
     }
 
-    #[test]
-    fn url_detected() {
-        assert!(kinds("see https://example.com/path?x=1 for more").contains(&"URL"));
-        assert!(kinds("visit www.example.org now").contains(&"URL"));
-    }
 
     // round-trip tests: build a valid value, then assert the validator accepts it.
     #[test]
@@ -1140,13 +724,6 @@ mod tests {
         assert!(!aadhaar_ok(&format!("{}{}", &s[..11], (check + 1) % 10)));
     }
 
-    fn scan_types(text: &str) -> Vec<String> {
-        scan(text)
-            .into_iter()
-            .map(|s| s.entity_type.into_owned())
-            .collect()
-    }
-
     #[test]
     fn spain_nie() {
         assert!(nie_ok("X1234567L"));
@@ -1247,15 +824,5 @@ mod tests {
         let check = (b'A' + (sum % 26) as u8) as char;
         let cf = format!("RSSMRA85T10A562{check}");
         assert!(codice_fiscale_ok(&cf), "built {cf}");
-        assert!(scan_types(&format!("CF: {cf}")).contains(&"IT_CF".to_string()));
-    }
-
-    #[test]
-    fn context_gating_for_structureonly_ids() {
-        // Indonesia NIK validates structurally but only emits near a keyword.
-        let nik = "3201014501020003";
-        assert!(id_nik_ok(nik));
-        assert!(scan_types(&format!("NIK {nik} verified")).contains(&"ID_NIK".to_string()));
-        assert!(!scan_types(&format!("order {nik} shipped")).contains(&"ID_NIK".to_string()));
     }
 }

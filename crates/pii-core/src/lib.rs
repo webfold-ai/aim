@@ -5,20 +5,22 @@
 //! by `[ENTITY_TYPE]`) plus `findings` with byte offsets into the *original* text.
 //!
 //! Detection passes, then [`merge::merge_spans`] (overlaps → longer span wins):
-//!  1. **Deterministic regex + checksum** ([`regex_pass`]) — `EMAIL_ADDRESS`, `IP_ADDRESS`,
-//!     `PHONE_NUMBER` (AU), `CREDIT_CARD` (Luhn), `AU_TFN` (weighted mod-11), `AU_ABN`
-//!     (subtract-1 then weighted mod-89), `AU_MEDICARE` (weighted mod-10). score `1.0` (IPs `0.9`).
-//!     Plus [`secrets`] — `PRIVATE_KEY` (PEM), `API_KEY` (provider prefixes), `JWT`, and
-//!     `SECRET` (`keyword=VALUE` credential assignments). score `1.0`.
+//!  1. **The deterministic sweep** ([`detect`]) — ONE web pass over every recognizer: email, IP
+//!     (v4/v6), phone (AU/US/E.164), credit card (Luhn), AU TFN/ABN/Medicare, the credentials
+//!     (`PRIVATE_KEY` PEM, `API_KEY` provider prefixes, `JWT`, `SECRET` credential assignments), and
+//!     ~30 international identifiers — each format-anchored and checksum/structure-validated. score
+//!     `1.0` (IPs `0.9`, structure-only `0.6`–`0.9`). The per-domain checksums live in [`intl`] and
+//!     [`regex_pass`]; the sweep is the one structure that dispatches them.
 //!  2. **Identity denylist** ([`identity`]) — operator-supplied literal names/handles
 //!     (`PII_IDENTITY_FILE` / `PII_IDENTITY_TERMS`) → `PERSON`/`USERNAME`/`HOST`. score `1.0`.
 //!     Empty by default (the service stays generic).
 //!  3. **Contextual NER** ([`ner`]) — a GLiNER-PII ONNX model via `gline-rs` (PERSON, ADDRESS,
 //!     ORGANIZATION, `DATE_OF_BIRTH`, …). score ≈ `0.6`. Env-gated and fail-soft: if the model can't
-//!     be loaded the service keeps running on the deterministic passes alone.
+//!     be loaded the service keeps running on the deterministic sweep alone.
 //!
 //! The catch-all entry point is [`redact`].
 
+pub mod detect;
 pub mod hash;
 pub mod identity;
 pub mod intl;
@@ -26,7 +28,7 @@ pub mod merge;
 pub mod ner;
 pub mod regex_pass;
 pub mod resonance;
-pub mod secrets;
+pub mod tmatch;
 pub mod types;
 
 pub use identity::IdentityList;
@@ -158,9 +160,9 @@ impl Engine {
         }
         let mut spans: Vec<Span> = Vec::new();
         if self.passes.regex {
-            spans.extend(regex_pass::scan(text));
-            spans.extend(secrets::scan(text)); // credentials: API keys, PEM keys, JWTs, keyword=VALUE
-            spans.extend(intl::scan(text)); // international IDs: SSN, IBAN, URL, national IDs
+            // one web sweep over every deterministic recognizer (email/IP/phone/card/AU-ID,
+            // credentials, international IDs) — the prose touched once, not once per family.
+            spans.extend(detect::scan(text));
         }
         if self.passes.identity {
             if let Some(idl) = &self.identity {
