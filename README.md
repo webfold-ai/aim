@@ -1,5 +1,7 @@
 # corpusforge
 
+![corpusforge social preview](assets/social-card.png)
+
 One CLI for the corpus-governance pipeline: **extract → scan/redact → ontology → corpus → AIBOM**.
 
 `scan` and `redact` are native and offline — they link [`pii-core`](https://github.com/sanguinehost/pii-svc)
