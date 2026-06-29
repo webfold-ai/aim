@@ -52,7 +52,7 @@ gline-rs = "1"
 orp = "0.9"
 # Blocking (`ureq`) Hugging Face Hub client — `hf_hub::api::sync::Api`. The `ureq` feature drops
 # the tokio/reqwest machinery the async client would pull in; ureq 2 brings its own (rustls) TLS.
-hf-hub = { version = "0.4", default-features = false, features = ["ureq"] }
+hf-hub = { version = "0.5", default-features = false, features = ["ureq"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
