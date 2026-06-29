@@ -86,7 +86,7 @@ jobs:
           artifact-name: pii-svc-sbom.spdx.json
 
       - name: attest SBOM
-        uses: actions/attest-sbom@v1
+        uses: actions/attest-sbom@v4
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build.outputs.digest }}
