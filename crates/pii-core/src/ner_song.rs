@@ -175,7 +175,7 @@ mod inner {
             let threads: c_int = std::env::var("PII_SONG_THREADS")
                 .ok()
                 .and_then(|s| s.trim().parse().ok())
-                .unwrap_or(1);
+                .unwrap_or(8); // 8 = P-core count on i9-14900KF; peaks at ~195 t/s BF16.
 
             // Layout first line (from writeLayout): "H L NH NKV HD DFF VOC theta eps"
             // No "cfg" prefix — field indices: [0]=H [1]=L [2]=NH [3]=NKV [4]=HD [5]=DFF [6]=VOC
