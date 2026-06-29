@@ -65,7 +65,7 @@ jobs:
         # Builds the regex/checksum-only image — fast, no model download — to
         # confirm the Dockerfile keeps working on every PR. The full ONNX
         # image is built in the release workflow.
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
