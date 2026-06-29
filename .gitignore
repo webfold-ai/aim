@@ -16,7 +16,11 @@ deploy/ansible/group_vars/all.yml
 deploy/ansible/.ansible/
 *.retry
 
-# Trained model weights (too large; point at local copy via PII_SONG_MODEL env var)
+# Trained model weights and large vocab files (download separately via HF Hub)
 models/**/*.safetensors
 models/**/*.bin
 models/**/*.pt
+models/**/*.pth
+models/**/tokenizer.json
+# Training checkpoints (intermediate; only the merged final model matters)
+models/smollm2-pii/
