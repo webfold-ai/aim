@@ -4,6 +4,9 @@
 //! gretel_finance) on the entity types our engine explicitly supports.
 //! Both gold labels and engine predictions are normalised to canonical names so the
 //! type-aware `score_overlap` function can match them.
+//!
+//! With --ner (requires pii-core/song-ner feature + env vars), scores the combined
+//! regex+NER engine on the SAME rows and prints a side-by-side comparison table.
 
 use pii_core::{
     eval::{f1, score_overlap},
@@ -17,72 +20,91 @@ use std::{
     path::{Path, PathBuf},
 };
 
-// ── Canonical type names (used for scoring on both sides) ────────────────────────────────────────
+// ── Canonical type names ─────────────────────────────────────────────────────────────────────────
+//
+// Types are ordered: structured PII (regex-detectable first), then contextual/structural
+// (NER-only), then document/identity types that neither engine handles today (honest zero
+// shows the gap vs Presidio's 48-type scope).
 
-const SUPPORTED_REGEX: &[&str] = &[
+const SUPPORTED_ALL: &[&str] = &[
+    // Structured PII — regex pass covers these
     "EMAIL", "CREDIT_CARD", "SSN", "IBAN", "IP_ADDRESS", "PHONE_NUMBER", "CREDENTIAL", "API_KEY",
-];
-
-const SUPPORTED_NER: &[&str] = &[
-    "EMAIL", "CREDIT_CARD", "SSN", "IBAN", "IP_ADDRESS", "PHONE_NUMBER", "CREDENTIAL", "API_KEY",
+    // Structural / contextual — NER-only
     "PERSON", "ADDRESS", "ORG",
+    // Document / identity — Presidio scope; neither engine detects most; shown as honest gap
+    "DATE_OF_BIRTH", "DRIVER_LICENCE", "PASSPORT_NUMBER", "USERNAME", "BANK_ACCOUNT", "DATE",
 ];
 
 /// Map the engine's emitted entity_type to a canonical benchmark name.
 fn canon_engine(t: &str, ner_mode: bool) -> Option<&'static str> {
     match t {
-        // regex pass types
-        "EMAIL_ADDRESS" => Some("EMAIL"),
-        "CREDIT_CARD"   => Some("CREDIT_CARD"),
-        "US_SSN"        => Some("SSN"),
-        "IBAN"          => Some("IBAN"),
-        "IP_ADDRESS"    => Some("IP_ADDRESS"),
-        "PHONE_NUMBER"  => Some("PHONE_NUMBER"),
-        "SECRET"        => Some("CREDENTIAL"),
-        "API_KEY"       => Some("API_KEY"),
-        // NER-produced structural types (pass-through when ner_mode)
+        // Regex pass types
+        "EMAIL_ADDRESS"               => Some("EMAIL"),
+        "CREDIT_CARD"                 => Some("CREDIT_CARD"),
+        "US_SSN"                      => Some("SSN"),
+        "IBAN"                        => Some("IBAN"),
+        "IP_ADDRESS"                  => Some("IP_ADDRESS"),
+        "PHONE_NUMBER"                => Some("PHONE_NUMBER"),
+        "SECRET" | "PRIVATE_KEY"      => Some("CREDENTIAL"),
+        "API_KEY"                     => Some("API_KEY"),
+        // NER-produced structural types
         "PERSON" | "NAME"                    if ner_mode => Some("PERSON"),
         "ADDRESS" | "STREET_ADDRESS"         if ner_mode => Some("ADDRESS"),
         "ORG" | "ORGANIZATION" | "COMPANY"   if ner_mode => Some("ORG"),
-        // NER may also emit these with different capitalisation
-        "EMAIL"         if ner_mode => Some("EMAIL"),
-        "SSN"           if ner_mode => Some("SSN"),
-        "CREDENTIAL" | "PASSWORD" if ner_mode => Some("CREDENTIAL"),
+        // NER may also emit these with alternate capitalisation / names
+        "EMAIL"                              if ner_mode => Some("EMAIL"),
+        "SSN"                                if ner_mode => Some("SSN"),
+        "CREDENTIAL" | "PASSWORD"            if ner_mode => Some("CREDENTIAL"),
+        "DATE_OF_BIRTH" | "DOB"              if ner_mode => Some("DATE_OF_BIRTH"),
+        "DRIVER_LICENCE" | "DRIVER_LICENSE"  if ner_mode => Some("DRIVER_LICENCE"),
+        "PASSPORT_NUMBER" | "PASSPORT"       if ner_mode => Some("PASSPORT_NUMBER"),
+        "USERNAME"                           if ner_mode => Some("USERNAME"),
+        "BANK_ACCOUNT"                       if ner_mode => Some("BANK_ACCOUNT"),
+        "DATE" | "DATE_TIME"                 if ner_mode => Some("DATE"),
         _ => None,
     }
 }
 
 /// Map an ai4privacy label to a canonical benchmark name.
-fn canon_ai4privacy(label: &str, ner_mode: bool) -> Option<&'static str> {
+fn canon_ai4privacy(label: &str) -> Option<&'static str> {
     match label {
-        "EMAIL"           => Some("EMAIL"),
-        "CREDITCARDNUMBER" => Some("CREDIT_CARD"),
-        "SOCIALNUM"       => Some("SSN"),
-        "IBAN"            => Some("IBAN"),
-        "IPADDRESS"       => Some("IP_ADDRESS"),
-        "TELEPHONENUM"    => Some("PHONE_NUMBER"),
-        "PASSWORD"        => Some("CREDENTIAL"),
-        "GIVENNAME" | "SURNAME" | "FULLNAME" if ner_mode => Some("PERSON"),
-        "STREET" | "BUILDINGNUM" | "CITY" | "COUNTY" | "STATE" | "ZIPCODE" | "COUNTRY"
-                          if ner_mode => Some("ADDRESS"),
+        "EMAIL"                    => Some("EMAIL"),
+        "CREDITCARDNUMBER"         => Some("CREDIT_CARD"),
+        "SOCIALNUM"                => Some("SSN"),
+        "IBAN"                     => Some("IBAN"),
+        "IPADDRESS"                => Some("IP_ADDRESS"),
+        "TELEPHONENUM"             => Some("PHONE_NUMBER"),
+        "PASSWORD"                 => Some("CREDENTIAL"),
+        "DATEOFBIRTH"              => Some("DATE_OF_BIRTH"),
+        "DRIVERLICENSENUM"         => Some("DRIVER_LICENCE"),
+        "USERNAME"                 => Some("USERNAME"),
+        "ACCOUNTNUM"               => Some("BANK_ACCOUNT"),
+        "GIVENNAME" | "SURNAME" | "FULLNAME"                                          => Some("PERSON"),
+        "STREET" | "BUILDINGNUM" | "CITY" | "COUNTY" | "STATE" | "ZIPCODE" | "COUNTRY" => Some("ADDRESS"),
         _ => None,
     }
 }
 
 /// Map a gretel_finance label to a canonical benchmark name.
-fn canon_gretel(label: &str, ner_mode: bool) -> Option<&'static str> {
+fn canon_gretel(label: &str) -> Option<&'static str> {
     match label {
-        "email"                          => Some("EMAIL"),
+        "email"                              => Some("EMAIL"),
         "credit_card_number" | "credit_card" => Some("CREDIT_CARD"),
-        "ssn"                            => Some("SSN"),
-        "iban" | "bban"                  => Some("IBAN"),
-        "ipv4" | "ipv6" | "ip_address"  => Some("IP_ADDRESS"),
-        "phone_number" | "phone"         => Some("PHONE_NUMBER"),
-        "password"                       => Some("CREDENTIAL"),
-        "api_key"                        => Some("API_KEY"),
-        "name" | "first_name" | "last_name" if ner_mode => Some("PERSON"),
-        "street_address"                 if ner_mode => Some("ADDRESS"),
-        "company" | "company_name"       if ner_mode => Some("ORG"),
+        "ssn"                                => Some("SSN"),
+        "iban" | "bban"                      => Some("IBAN"),
+        "ipv4" | "ipv6" | "ip_address"      => Some("IP_ADDRESS"),
+        "phone_number" | "phone"             => Some("PHONE_NUMBER"),
+        "password" | "account_pin"           => Some("CREDENTIAL"),
+        "api_key"                            => Some("API_KEY"),
+        "date_of_birth"                      => Some("DATE_OF_BIRTH"),
+        "driver_license_number"              => Some("DRIVER_LICENCE"),
+        "passport_number"                    => Some("PASSPORT_NUMBER"),
+        "user_name" | "username"             => Some("USERNAME"),
+        "bank_routing_number" | "swift_bic_code" => Some("BANK_ACCOUNT"),
+        "date" | "date_time" | "time"        => Some("DATE"),
+        "name" | "first_name" | "last_name"  => Some("PERSON"),
+        "street_address"                     => Some("ADDRESS"),
+        "company" | "company_name"           => Some("ORG"),
         _ => None,
     }
 }
@@ -95,7 +117,7 @@ struct Row {
     source: &'static str,
 }
 
-fn load_ai4privacy(dir: &Path, limit: usize, ner_mode: bool) -> Vec<Row> {
+fn load_ai4privacy(dir: &Path, limit: usize) -> Vec<Row> {
     let path = dir.join("ai4privacy_400k/train.jsonl");
     let file = match File::open(&path) {
         Ok(f) => f,
@@ -112,7 +134,7 @@ fn load_ai4privacy(dir: &Path, limit: usize, ner_mode: bool) -> Vec<Row> {
 
         let gold: Vec<_> = mask.iter().filter_map(|span| {
             let label = span["label"].as_str()?;
-            let canon = canon_ai4privacy(label, ner_mode)?;
+            let canon = canon_ai4privacy(label)?;
             let start = span["start"].as_u64()? as usize;
             let end   = span["end"].as_u64()? as usize;
             if start < end && end <= text.len() { Some((canon.to_string(), start, end)) } else { None }
@@ -124,7 +146,7 @@ fn load_ai4privacy(dir: &Path, limit: usize, ner_mode: bool) -> Vec<Row> {
     rows
 }
 
-fn load_gretel(dir: &Path, limit: usize, ner_mode: bool) -> Vec<Row> {
+fn load_gretel(dir: &Path, limit: usize) -> Vec<Row> {
     let path = dir.join("gretel_finance/train.jsonl");
     let file = match File::open(&path) {
         Ok(f) => f,
@@ -142,7 +164,7 @@ fn load_gretel(dir: &Path, limit: usize, ner_mode: bool) -> Vec<Row> {
 
         let gold: Vec<_> = spans.iter().filter_map(|span| {
             let label = span["label"].as_str()?;
-            let canon = canon_gretel(label, ner_mode)?;
+            let canon = canon_gretel(label)?;
             let start = span["start"].as_u64()? as usize;
             let end   = span["end"].as_u64()? as usize;
             if start < end && end <= text.len() { Some((canon.to_string(), start, end)) } else { None }
@@ -154,12 +176,12 @@ fn load_gretel(dir: &Path, limit: usize, ner_mode: bool) -> Vec<Row> {
     rows
 }
 
-// ── Main ─────────────────────────────────────────────────────────────────────────────────────────
+// ── Scoring ──────────────────────────────────────────────────────────────────────────────────────
 
-fn score_rows(rows: &[Row], engine: &Engine, supported: &[&str], ner_mode: bool)
+fn score_rows(rows: &[Row], engine: &Engine, ner_mode: bool)
     -> (HashMap<String, (usize, usize, usize)>, (usize, usize, usize), HashMap<String, (usize, usize, usize)>)
 {
-    let mut type_counts: HashMap<String, (usize, usize, usize)> = supported.iter()
+    let mut type_counts: HashMap<String, (usize, usize, usize)> = SUPPORTED_ALL.iter()
         .map(|&t| (t.to_string(), (0usize, 0usize, 0usize)))
         .collect();
     let mut agg = (0usize, 0usize, 0usize);
@@ -173,7 +195,7 @@ fn score_rows(rows: &[Row], engine: &Engine, supported: &[&str], ner_mode: bool)
             .filter_map(|f| canon_engine(&f.entity_type, ner_mode).map(|c| (c.to_string(), f.start, f.end)))
             .collect();
 
-        for &typ in supported {
+        for &typ in SUPPORTED_ALL {
             let gold_t: Vec<_> = row.gold.iter().filter(|(t,_,_)| t == typ).cloned().collect();
             let pred_t: Vec<_> = pred_all.iter().filter(|(t,_,_)| t == typ).cloned().collect();
             let (tp, fp, fn_) = score_overlap(&gold_t, &pred_t, 0.80);
@@ -182,7 +204,7 @@ fn score_rows(rows: &[Row], engine: &Engine, supported: &[&str], ner_mode: bool)
         }
 
         let gold_sup: Vec<_> = row.gold.iter()
-            .filter(|(t,_,_)| supported.contains(&t.as_str()))
+            .filter(|(t,_,_)| SUPPORTED_ALL.contains(&t.as_str()))
             .cloned().collect();
         let (tp, fp, fn_) = score_overlap(&gold_sup, &pred_all, 0.80);
         agg.0 += tp; agg.1 += fp; agg.2 += fn_;
@@ -193,7 +215,7 @@ fn score_rows(rows: &[Row], engine: &Engine, supported: &[&str], ner_mode: bool)
     (type_counts, agg, src_counts)
 }
 
-fn print_table(label: &str, supported: &[&str],
+fn print_table(label: &str,
                type_counts: &HashMap<String, (usize, usize, usize)>,
                agg: (usize, usize, usize),
                src_counts: &HashMap<String, (usize, usize, usize)>)
@@ -202,7 +224,7 @@ fn print_table(label: &str, supported: &[&str],
     println!("  {:<16} {:>8} {:>8} {:>8}   {:>6} {:>6} {:>6}",
              "Type", "TP", "FP", "FN", "P", "R", "F1");
     println!("  {}", "─".repeat(68));
-    for &typ in supported {
+    for &typ in SUPPORTED_ALL {
         let (tp, fp, fn_) = type_counts[typ];
         if tp + fp + fn_ == 0 { continue; }
         let (p, r, f) = f1(tp, fp, fn_);
@@ -223,6 +245,34 @@ fn print_table(label: &str, supported: &[&str],
     }
     println!();
 }
+
+fn print_comparison(
+    n_rows: usize,
+    rtc: &HashMap<String, (usize, usize, usize)>, ragg: (usize, usize, usize),
+    ntc: &HashMap<String, (usize, usize, usize)>, nagg: (usize, usize, usize),
+) {
+    println!("── Regex vs Regex+NER (same {} rows, {} types) ──", n_rows, SUPPORTED_ALL.len());
+    println!("  {:<16}  {:>7}  {:>7}  {:>7}", "Type", "Regex", "+NER", "Δ");
+    println!("  {}", "─".repeat(46));
+    for &typ in SUPPORTED_ALL {
+        let (rtp, rfp, rfn) = rtc[typ];
+        let (ntp, nfp, nfn) = ntc[typ];
+        if rtp + rfp + rfn + ntp + nfp + nfn == 0 { continue; }
+        let (_, _, rf) = f1(rtp, rfp, rfn);
+        let (_, _, nf) = f1(ntp, nfp, nfn);
+        let delta = nf - rf;
+        let flag = if delta > 0.05 { " ◀" } else if delta < -0.01 { " ▼" } else { "" };
+        println!("  {:<16}  {:>7.3}  {:>7.3}  {:>+7.3}{}",
+                 typ, rf, nf, delta, flag);
+    }
+    println!("  {}", "─".repeat(46));
+    let (_, _, rf) = f1(ragg.0, ragg.1, ragg.2);
+    let (_, _, nf) = f1(nagg.0, nagg.1, nagg.2);
+    println!("  {:<16}  {:>7.3}  {:>7.3}  {:>+7.3}", "AGGREGATE", rf, nf, nf - rf);
+    println!();
+}
+
+// ── Main ─────────────────────────────────────────────────────────────────────────────────────────
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -252,65 +302,56 @@ fn main() {
         None
     };
 
-    let mode_str = if ner_mode { "regex + NER (song)" } else { "regex+checksum" };
-    println!("PIIBench evaluation — {mode_str}");
+    println!("PIIBench evaluation — {} types", SUPPORTED_ALL.len());
     println!("Data: {}", bench_dir.display());
     println!();
 
-    let regex_rows = {
+    // All rows loaded once with all gold types (ner_mode=true in canon functions).
+    // The NER pass uses --sample to cap rows per dataset so it completes in minutes.
+    let row_limit = if ner_mode { ner_sample } else { usize::MAX };
+    let ai4privacy_limit = if ner_mode { ner_sample } else { 5_000 };
+
+    let rows = {
         let mut r = Vec::new();
-        r.extend(load_ai4privacy(&bench_dir, 5_000, false));
-        r.extend(load_gretel(&bench_dir, usize::MAX, false));
+        r.extend(load_ai4privacy(&bench_dir, ai4privacy_limit));
+        r.extend(load_gretel(&bench_dir, row_limit));
         r
     };
 
-    let ner_rows = if ner_mode {
-        let mut r = Vec::new();
-        r.extend(load_ai4privacy(&bench_dir, ner_sample, true));
-        r.extend(load_gretel(&bench_dir, ner_sample, true));
-        r
-    } else {
-        vec![]
-    };
-
-    println!("Loaded {} rows (regex scope), {} rows (NER scope)",
-             regex_rows.len(), ner_rows.len());
+    println!("Loaded {} rows ({} ai4privacy cap, {} gretel cap)",
+             rows.len(), ai4privacy_limit,
+             if ner_mode { format!("{ner_sample}") } else { "all".to_string() });
     println!();
 
-    // ── Regex pass ─────────────────────────────────────────────────────────────────────────────
-    let (rtc, ragg, rsrc) = score_rows(&regex_rows, &regex_engine, SUPPORTED_REGEX, false);
-    print_table("Regex + checksum pass", SUPPORTED_REGEX, &rtc, ragg, &rsrc);
+    // ── Regex-only pass ────────────────────────────────────────────────────────────────────────
+    let (rtc, ragg, rsrc) = score_rows(&rows, &regex_engine, false);
+    print_table("Regex + checksum pass", &rtc, ragg, &rsrc);
 
-    // ── NER pass ───────────────────────────────────────────────────────────────────────────────
+    // ── NER pass + comparison ──────────────────────────────────────────────────────────────────
     if let Some(ref ne) = ner_engine {
-        let (ntc, nagg, nsrc) = score_rows(&ner_rows, ne, SUPPORTED_NER, true);
-        print_table("Regex + NER pass (song SmolLM2-135M)", SUPPORTED_NER, &ntc, nagg, &nsrc);
+        let (ntc, nagg, _nsrc) = score_rows(&rows, ne, true);
+        print_table("Regex + NER pass (song SmolLM2-135M)", &ntc, nagg, &_nsrc);
+        print_comparison(rows.len(), &rtc, ragg, &ntc, nagg);
 
-        println!("  ┌─ SOTA comparison ────────────────────────────────────────────────────────┐");
-        println!("  │  Presidio        F1=0.139  PIIBench full (48 types, cross-domain)       │");
-        println!("  │  GLiNER2-PII     F1=0.471  SPY benchmark (7 types, legal+medical)       │");
-        {
-            let (_, _, f) = f1(ragg.0, ragg.1, ragg.2);
-            println!("  │  pii-svc regex   F1={f:.3}  PIIBench raw ({} types)                    │",
-                     SUPPORTED_REGEX.len());
-        }
-        {
-            let (_, _, f) = f1(nagg.0, nagg.1, nagg.2);
-            println!("  │  pii-svc +NER    F1={f:.3}  PIIBench raw ({} types, regex+song NER)  │",
-                     SUPPORTED_NER.len());
-        }
-        println!("  └──────────────────────────────────────────────────────────────────────────┘");
+        let (_, _, rf) = f1(ragg.0, ragg.1, ragg.2);
+        let (_, _, nf) = f1(nagg.0, nagg.1, nagg.2);
+        println!("  ┌─ SOTA comparison ─────────────────────────────────────────────────────────┐");
+        println!("  │  Presidio        F1=0.139  PIIBench full (48 types, cross-domain)        │");
+        println!("  │  GLiNER2-PII     F1=0.471  SPY benchmark (7 types, legal+medical)        │");
+        println!("  │  pii-svc regex   F1={rf:.3}  PIIBench raw ({} types, same rows)          │",
+                 SUPPORTED_ALL.len());
+        println!("  │  pii-svc +NER    F1={nf:.3}  PIIBench raw ({} types, regex+song NER)    │",
+                 SUPPORTED_ALL.len());
+        println!("  └───────────────────────────────────────────────────────────────────────────┘");
     } else {
-        println!("  ┌─ SOTA comparison ────────────────────────────────────────────────────────┐");
-        println!("  │  Presidio        F1=0.139  PIIBench full (48 types, cross-domain)       │");
-        println!("  │  GLiNER2-PII     F1=0.471  SPY benchmark (7 types, legal+medical)       │");
-        {
-            let (_, _, f) = f1(ragg.0, ragg.1, ragg.2);
-            println!("  │  pii-svc regex   F1={f:.3}  PIIBench raw ({} types)                    │",
-                     SUPPORTED_REGEX.len());
-        }
-        println!("  │  (run with --ner for song NER results)                                  │");
-        println!("  └──────────────────────────────────────────────────────────────────────────┘");
+        let (_, _, rf) = f1(ragg.0, ragg.1, ragg.2);
+        println!("  ┌─ SOTA comparison ─────────────────────────────────────────────────────────┐");
+        println!("  │  Presidio        F1=0.139  PIIBench full (48 types, cross-domain)        │");
+        println!("  │  GLiNER2-PII     F1=0.471  SPY benchmark (7 types, legal+medical)        │");
+        println!("  │  pii-svc regex   F1={rf:.3}  PIIBench raw ({} types)                    │",
+                 SUPPORTED_ALL.len());
+        println!("  │  (run with --ner --features pii-core/song-ner for NER comparison)        │");
+        println!("  └───────────────────────────────────────────────────────────────────────────┘");
         println!();
         println!("  Notes:");
         println!("  · Scoring: ≥80% byte-overlap");
