@@ -59,6 +59,11 @@ async fn main() -> anyhow::Result<()> {
                 .collect(),
         );
     }
+    // Corpus quality probe: `pii-svc probe-corpus <path>` measures whether a corpus is a good
+    // prose model for the resonance pass (PII_RESONANCE_PROSE). Exits non-zero if "poor".
+    if std::env::args().nth(1).as_deref() == Some("probe-corpus") {
+        return run_probe_corpus();
+    }
     let otel = init_telemetry();
 
     let port: u16 = match std::env::var("PII_SVC_PORT") {
@@ -226,6 +231,34 @@ fn run_scan(mut paths: Vec<String>) -> anyhow::Result<()> {
     );
     if secret_hits > 0 {
         eprintln!("FAIL: {secret_hits} credential finding(s)");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// `pii-svc probe-corpus <path>` — measure how suitable a corpus is for `PII_RESONANCE_PROSE`.
+///
+/// - drag %: RE-PAIR compression ratio (higher = more repetitive structure = better)
+/// - bits/byte: unigram entropy H₁ (lower = more natural-language skew = better; English ≈ 5–5.5,
+///   random / binary / compressed ≈ 8.0)
+/// - fold %: `(8 − H₁) / 8 × 100` — how far the byte distribution departs from uniform
+///
+/// Exits `1` if the corpus rates "poor" (fold < 10%, H₁ > 7.2 bits) — usable as a CI gate on
+/// corpus quality.
+#[allow(clippy::print_stdout, clippy::print_stderr)]
+fn run_probe_corpus() -> anyhow::Result<()> {
+    use pii_core::resonance::probe_corpus;
+    let path = std::env::args().nth(2).ok_or_else(|| {
+        anyhow::anyhow!("usage: pii-svc probe-corpus <path>")
+    })?;
+    let bytes = std::fs::read(&path).with_context(|| format!("read {path:?}"))?;
+    let q = probe_corpus(&bytes);
+    println!("drag         {drag}%      (RE-PAIR compression)", drag = q.drag_pct);
+    println!("bits/byte    {bpb:.2}     (unigram entropy; English ≈ 5–5.5, random ≈ 8.0)", bpb = q.bits_per_byte);
+    println!("fold         {fold:.1}%     ((8 − H₁) / 8 × 100)", fold = q.fold_pct);
+    println!("rating       {rating}", rating = q.rating);
+    if q.rating == "poor" {
+        eprintln!("WARN: corpus quality is 'poor' — resonance pass will produce false positives");
         std::process::exit(1);
     }
     Ok(())

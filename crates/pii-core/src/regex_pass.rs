@@ -49,11 +49,11 @@ pub fn tfn_ok(s: &str) -> bool {
 pub fn abn_ok(s: &str) -> bool {
     const W: [u32; 11] = [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
     let mut d = to_digits(s);
-    if d.len() != 11 {
+    if d.len() != 11 || d[0] == 0 {
         return false;
     }
-    d[0] = d[0].wrapping_sub(1);
-    let sum: u32 = d.iter().zip(W).map(|(v, w)| v.wrapping_mul(w)).sum();
+    d[0] -= 1;
+    let sum: u32 = d.iter().zip(W).map(|(v, w)| v * w).sum();
     sum % 89 == 0
 }
 

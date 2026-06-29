@@ -15,3 +15,8 @@ deploy/ansible/inventory.ini
 deploy/ansible/group_vars/all.yml
 deploy/ansible/.ansible/
 *.retry
+
+# Trained model weights (too large; point at local copy via PII_SONG_MODEL env var)
+models/**/*.safetensors
+models/**/*.bin
+models/**/*.pt

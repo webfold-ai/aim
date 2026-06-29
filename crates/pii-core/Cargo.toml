@@ -17,6 +17,10 @@ readme = "../../README.md"
 # with --no-default-features for a regex/checksum-only crate.
 default = ["ner"]
 ner = ["dep:gline-rs", "dep:orp", "dep:hf-hub"]
+# `song-ner` compiles the emitted-C song Transformer static library (csrc/song/qfwd_lib.c) and
+# enables the SongNerEngine FFI backend. Requires gcc at build time; no runtime dep on song/Lean.
+# Also pulls in the `tokenizers` crate (HuggingFace BPE tokenizer) for proper sub-word encoding.
+song-ner = ["dep:cc", "dep:tokenizers"]
 
 [dependencies]
 serde = { workspace = true }
@@ -26,6 +30,20 @@ tracing = { workspace = true }
 gline-rs = { workspace = true, optional = true }
 orp = { workspace = true, optional = true }
 hf-hub = { workspace = true, optional = true }
+# HuggingFace BPE tokenizer — loads tokenizer.json for sub-word encoding of model inputs.
+# Oniguruma (default) is needed for ByteLevel pre-tokenizers (Llama/Qwen/SmolLM2 families).
+tokenizers = { version = "0.21", optional = true }
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "throughput"
+harness = false
+
+[build-dependencies]
+# Used by build.rs when the `song-ner` feature is enabled to compile csrc/song/qfwd_lib.c.
+cc = { version = "1", optional = true, features = ["parallel"] }
 
 [lints]
 workspace = true
