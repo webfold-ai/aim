@@ -21,11 +21,13 @@
 //! The catch-all entry point is [`redact`].
 
 pub mod detect;
+pub mod eval;
 pub mod hash;
 pub mod identity;
 pub mod intl;
 pub mod merge;
 pub mod ner;
+pub mod ner_song;
 pub mod regex_pass;
 pub mod resonance;
 pub mod tmatch;
@@ -34,6 +36,7 @@ pub mod types;
 pub use identity::IdentityList;
 pub use merge::{apply, merge_spans, Span};
 pub use ner::{NerConfig, NerEngine};
+pub use ner_song::SongNerEngine;
 pub use types::{Finding, RedactRequest, RedactResponse};
 
 /// Which passes to run. Built from the process environment by [`Engine::from_env`].
@@ -70,6 +73,9 @@ impl Default for PassConfig {
 pub struct Engine {
     passes: PassConfig,
     ner: Option<NerEngine>,
+    /// Song Transformer NER backend (`PII_NER_BACKEND=song`). When set, takes over the NER pass
+    /// from `ner`; the two are mutually exclusive (song backend wins if both env vars are set).
+    ner_song: Option<SongNerEngine>,
     identity: Option<IdentityList>,
     resonance: Option<resonance::Model>,
 }
@@ -83,6 +89,7 @@ impl Engine {
         Self {
             passes,
             ner,
+            ner_song: None,
             identity,
             resonance,
         }
@@ -119,7 +126,33 @@ impl Engine {
         } else {
             None
         };
-        let ner = if passes.ner {
+        // PII_NER_BACKEND=song|gliner (default: gliner). When set to "song", the song Transformer
+        // backend takes over the NER pass; GLiNER is not loaded.
+        let ner_backend = std::env::var("PII_NER_BACKEND")
+            .ok()
+            .map(|v| v.trim().to_ascii_lowercase());
+        let use_song_ner = ner_backend.as_deref() == Some("song");
+
+        let ner_song = if passes.ner && use_song_ner {
+            match SongNerEngine::from_env() {
+                Some(Ok(e)) => {
+                    tracing::info!("PII NER pass enabled (song Transformer backend)");
+                    Some(e)
+                }
+                Some(Err(e)) => {
+                    tracing::warn!(error = %e, "PII NER pass disabled — song backend failed to load; continuing with regex+checksum only");
+                    None
+                }
+                None => {
+                    tracing::info!("PII NER pass idle — PII_NER_BACKEND=song but PII_SONG_MODEL/PII_SONG_LAYOUT not set");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
+        let ner = if passes.ner && !use_song_ner {
             match NerEngine::load(&NerConfig::from_env()) {
                 Ok(e) => {
                     tracing::info!("PII NER pass enabled (GLiNER model loaded)");
@@ -131,12 +164,15 @@ impl Engine {
                 }
             }
         } else {
-            tracing::info!("PII NER pass disabled by PII_NER");
+            if !use_song_ner {
+                tracing::info!("PII NER pass disabled by PII_NER");
+            }
             None
         };
         Self {
             passes,
             ner,
+            ner_song,
             identity,
             resonance,
         }
@@ -146,6 +182,12 @@ impl Engine {
     #[must_use]
     pub fn ner_active(&self) -> bool {
         self.passes.ner && self.ner.is_some()
+    }
+
+    /// `true` if the song Transformer NER backend is loaded and active.
+    #[must_use]
+    pub fn ner_song_active(&self) -> bool {
+        self.passes.ner && self.ner_song.is_some()
     }
 
     /// Run the configured passes over `text`, merge, and produce the redacted string + findings.
@@ -174,11 +216,18 @@ impl Engine {
             spans.extend(
                 resonance::scan_with(model, text)
                     .into_iter()
-                    .map(|(s, e)| Span::at("SECRET", s, e, 0.8)),
+                    .map(|(s, e, score)| Span::at("SECRET", s, e, score)),
             );
         }
         if self.passes.ner {
-            if let Some(ner) = &self.ner {
+            if let Some(ner) = &self.ner_song {
+                match ner.scan(text) {
+                    Ok(mut s) => spans.append(&mut s),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "song NER pass failed; continuing with regex findings");
+                    }
+                }
+            } else if let Some(ner) = &self.ner {
                 match ner.scan(text) {
                     Ok(mut s) => spans.append(&mut s),
                     Err(e) => {
