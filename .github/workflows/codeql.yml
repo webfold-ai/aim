@@ -24,10 +24,10 @@ jobs:
       matrix:
         language: [actions, rust]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Init CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
@@ -37,9 +37,9 @@ jobs:
       # source-only — autobuild is a no-op there but cheap to keep uniform.
       - name: Autobuild
         if: matrix.language == 'rust'
-        uses: github/codeql-action/autobuild@v3
+        uses: github/codeql-action/autobuild@v4
 
       - name: Analyze
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
           category: '/language:${{ matrix.language }}'

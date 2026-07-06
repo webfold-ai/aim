@@ -19,7 +19,7 @@ jobs:
       image: semgrep/semgrep
     if: (github.actor != 'dependabot[bot]')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Default config — Semgrep's curated security + correctness rules for
       # Rust, plus the secrets + ci rule packs. Output SARIF for upload.
@@ -36,7 +36,7 @@ jobs:
           # `semgrep ci` exits non-zero on findings; we still want the SARIF
           # uploaded for the security tab so the gate happens there.
 
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: semgrep.sarif
