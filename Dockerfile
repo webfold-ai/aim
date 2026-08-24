@@ -10,7 +10,7 @@
 # `make dev` instead — see docker-compose.yml.
 
 # ── builder ─────────────────────────────────────────────────────────
-FROM rust:1.82-slim-bookworm AS builder
+FROM rust:1.98-slim-bookworm AS builder
 
 # OpenSSL/pkg-config aren't needed (we use rustls everywhere); the
 # slim image already has a C toolchain for the few crates that need it.
