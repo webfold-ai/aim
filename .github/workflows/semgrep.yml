@@ -37,7 +37,7 @@ jobs:
             --error \
             --metrics=off
 
-      - uses: github/codeql-action/upload-sarif@dd903d2e4f5405488e5ef1422510ee31c8b32357 # v3.27.5
+      - uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v3.27.5
         if: always()
         with:
           sarif_file: semgrep.sarif
