@@ -1,0 +1,20 @@
+{"text": "what was my last electricity bill", "labels": ["billing"]}
+{"text": "i want to dispute a transaction", "labels": ["dispute"]}
+{"text": "my card was declined at a shop", "labels": ["dispute"]}
+{"text": "where can i find my account number", "labels": ["account"]}
+{"text": "how do i open a new savings account", "labels": ["account"]}
+{"text": "schedule a payment for next tuesday", "labels": ["payment"]}
+{"text": "set up autopay for my credit card", "labels": ["payment"]}
+{"text": "i lost my card and need a new one", "labels": ["card"]}
+{"text": "what's the apr on this card", "labels": ["card"]}
+{"text": "what time does the branch close", "labels": ["branch"]}
+{"text": "is the riverside branch open on saturday", "labels": ["branch"]}
+{"text": "show me my last three statements", "labels": ["statement"]}
+{"text": "i need a copy of my june statement", "labels": ["statement"]}
+{"text": "what's my current account balance", "labels": ["balance"]}
+{"text": "how much did i spend on dining last month", "labels": ["balance"]}
+{"text": "apply for a mortgage preapproval", "labels": ["loan"]}
+{"text": "what's my current loan payoff amount", "labels": ["loan"]}
+{"text": "i'm traveling abroad next week, notify the bank", "labels": ["travel"]}
+{"text": "what's the foreign transaction fee", "labels": ["travel"]}
+{"text": "how do i enable international transfers", "labels": ["travel"]}
