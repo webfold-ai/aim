@@ -74,9 +74,11 @@ enum Cmd {
     Pipeline { source: String, out: String },
 }
 
-/// Build the offline detection engine: regex+checksum + secrets + identity denylist; NER off.
+/// Build the offline detection engine: regex+checksum + secrets + identity denylist; NER and the
+/// opt-in resonance (high-entropy-suffix) pass off — this crate's whole contract is deterministic
+/// and offline, so both stay off unconditionally rather than reading `PII_NER`/`PII_RESONANCE`.
 fn offline_engine() -> Engine {
-    let passes = PassConfig { regex: true, ner: false, identity: true };
+    let passes = PassConfig { regex: true, ner: false, identity: true, resonance: false };
     Engine::new(passes, None, IdentityList::from_env())
 }
 
