@@ -32,7 +32,7 @@ orp = { workspace = true, optional = true }
 hf-hub = { workspace = true, optional = true }
 # HuggingFace BPE tokenizer — loads tokenizer.json for sub-word encoding of model inputs.
 # Oniguruma (default) is needed for ByteLevel pre-tokenizers (Llama/Qwen/SmolLM2 families).
-tokenizers = { version = "0.21", optional = true }
+tokenizers = { version = "0.23", optional = true }
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
