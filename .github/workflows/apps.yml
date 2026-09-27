@@ -1,19 +1,18 @@
 name: apps
 
-# Build the client app (Dioxus web target) and the Cloudflare Worker. These are
-# their own cargo workspaces (excluded from the root one) and target wasm32, so
-# they're built here separately from the service `tests` workflow.
+# Build the Cloudflare Worker. Its own cargo workspace (excluded from the
+# root one), targets wasm32, so it's built here separately from the service
+# `tests` workflow. The Dioxus client app that used to build here too moved
+# to its own repo, Ptyktos/pii-redactor (2026-09-27), with its own CI.
 on:
   push:
     branches: [main]
     paths:
-      - "app/**"
       - "worker/**"
       - "crates/pii-core/**"
       - ".github/workflows/apps.yml"
   pull_request:
     paths:
-      - "app/**"
       - "worker/**"
       - "crates/pii-core/**"
       - ".github/workflows/apps.yml"
@@ -25,24 +24,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  web:
-    name: web app (dx build --web --release)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: app
-      - uses: cargo-bins/cargo-binstall@main
-      - name: install dioxus-cli
-        run: cargo binstall -y dioxus-cli@0.7.9
-      - name: build web (release)
-        working-directory: app
-        run: dx build --web --release
-
   worker:
     name: worker (build wasm + wrangler dry-run)
     runs-on: ubuntu-latest

@@ -1,12 +1,14 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
-# The client apps (Dioxus web/desktop/mobile) and the Cloudflare Worker are
-# their own cargo workspaces — they target wasm32, pull a very different (and
-# heavy) dependency tree, and build with their own toolchains (`dx`,
-# `worker-build`). Excluding them keeps the service workspace's native
-# build/clippy/deny CI fast and unperturbed; both path-depend on `pii-core`.
-exclude = ["app", "worker"]
+# The Cloudflare Worker is its own cargo workspace — it targets wasm32, pulls
+# a very different (and heavy) dependency tree, and builds with its own
+# toolchain (`worker-build`). Excluding it keeps the service workspace's
+# native build/clippy/deny CI fast and unperturbed; it path-depends on
+# `pii-core`. The Dioxus client app that used to live at app/ was split out
+# to Ptyktos/pii-redactor (2026-09-27) -- it depends on this repo's pii-core
+# as a git dependency now, not a path dependency.
+exclude = ["worker"]
 # crates:
 #   pii-core — the detection library: deterministic regex+checksum pass (AU IDs, Luhn, ...),
 #              the gline-rs / GLiNER-PII contextual NER wrapper, span-merge, and the wire types

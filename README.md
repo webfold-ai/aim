@@ -257,17 +257,18 @@ self-hosted-Rust one for sovereign deployments.
 
 ## Apps — local GUI + edge Worker
 
-The same `pii-core` engine also ships as an **app** and an **edge Worker** — one
-Rust core, reused on every surface:
+The same `pii-core` engine also ships as a **client app** and an **edge
+Worker** — one Rust core, reused on every surface:
 
-- **[`app/`](app) — a [Dioxus](https://dioxuslabs.com) app (web · desktop ·
-  Android · iOS, no auth).** Paste text, get it redacted, copy/download the
-  result. `pii-core` is compiled in (`--no-default-features`, so the pure-Rust
-  passes — regex+checksum, secrets, intl IDs, identity denylist, resonance — and
-  **no model**), so **redaction runs entirely on the device**: WebAssembly in the
-  browser tab, native on desktop/mobile. No upload, no account, no telemetry. The
-  web target is built & verified in CI; desktop/mobile are wired and build with a
-  `dx` one-liner where the SDKs exist.
+- **[`Ptyktos/pii-redactor`](https://github.com/Ptyktos/pii-redactor) — a
+  [Dioxus](https://dioxuslabs.com) app (web · desktop · Android · iOS, no
+  auth), split out to its own repo (2026-09-27) so it can version and release
+  independently.** Paste text, get it redacted, copy/download the result.
+  `pii-core` is pulled in as a git dependency (`--no-default-features`, so the
+  pure-Rust passes — regex+checksum, secrets, intl IDs, identity denylist,
+  resonance — and **no model**), so **redaction runs entirely on the
+  device**: WebAssembly in the browser tab, native on desktop/mobile. No
+  upload, no account, no telemetry.
 
 - **[`worker/`](worker) — a [workers-rs](https://github.com/cloudflare/workers-rs)
   Cloudflare Worker.** It serves the static web app from the edge (so the public
@@ -276,12 +277,12 @@ Rust core, reused on every surface:
   (stateless, no-auth, open-CORS).
 
 ```bash
-cd app    && dx serve --web                 # the local GUI, hot-reloading
-cd worker && ./build-assets.sh && npx wrangler deploy   # host the app + /redact at the edge
+gh repo clone Ptyktos/pii-redactor && cd pii-redactor && dx serve --web  # the local GUI, hot-reloading
+cd worker && ./build-assets.sh && npx wrangler deploy                   # host the app + /redact at the edge
 ```
 
-Both are their own cargo workspaces (they target wasm32 and build with `dx` /
-`worker-build`), so they're `exclude`d from the service workspace and built by the
+The worker is its own cargo workspace (targets wasm32, builds with
+`worker-build`), so it's `exclude`d from the service workspace and built by the
 separate [`apps`](.github/workflows/apps.yml) CI workflow.
 
 ## Layout
@@ -291,7 +292,6 @@ Cargo.toml                      workspace root (resolver 2; members = crates/*)
 crates/pii-core/                lib: regex+checksum, international IDs (intl), secrets, identity denylist, NER, resonance web, span-merge, hash, wire types
 crates/pii-svc/                 bin: the axum HTTP server (GET /healthz, POST /redact, optional bearer auth)
 crates/pii-client/              lib: async Rust SDK for the HTTP API
-app/                            Dioxus app (web/desktop/android/ios) — redacts on-device, no auth
 worker/                         Cloudflare Worker — serves the app + POST /redact at the edge
 openapi.yaml                    OpenAPI 3.1 spec for /healthz and /redact
 Dockerfile                      multi-stage: rust:1.82 builder -> debian-bookworm-slim runtime
