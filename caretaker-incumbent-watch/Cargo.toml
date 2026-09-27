@@ -1,0 +1,17 @@
+[package]
+name = "caretaker-incumbent-watch"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Watches the wallet/security incumbents Margin/telos-policy/caretaker have semantically ported from (SEM-0001) for new releases. Standalone sibling to caretaker, not a workspace member — avoids coupling to caretaker's own Cargo.toml, which has independent concurrent edits. See sanguinehost/semport/UPSTREAM-MONITORING-VIA-WEBHOOKS-2026-09-27.md. Sibling of webfold-incumbent-watch, which covers the separate web-extraction competitive domain."
+publish = false
+
+[[bin]]
+name = "caretaker-incumbent-watch"
+path = "src/main.rs"
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
