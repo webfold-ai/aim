@@ -51,7 +51,7 @@ tracing-opentelemetry = "0.33"
 # load. Pin & verify on bump. (Crate `gline-rs`; the library imports as `gliner`. `ort` needs an
 # ONNX Runtime shared lib at runtime — it downloads a prebuilt one unless you set ORT_LIB_LOCATION.)
 gline-rs = "1"
-orp = "0.9"
+orp = "1.0"
 # Blocking (`ureq`) Hugging Face Hub client — `hf_hub::api::sync::Api`. The `ureq` feature drops
 # the tokio/reqwest machinery the async client would pull in; ureq 2 brings its own (rustls) TLS.
 hf-hub = { version = "0.5", default-features = false, features = ["ureq"] }
