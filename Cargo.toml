@@ -42,7 +42,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 opentelemetry = "0.32"
 opentelemetry_sdk = { version = "0.32", features = ["rt-tokio"] }
 opentelemetry-otlp = { version = "0.32", default-features = false, features = ["trace", "http-proto", "reqwest-client"] }
-tracing-opentelemetry = "0.33"
+tracing-opentelemetry = "0.34"
 # GLiNER inference engine (ONNX-backed via `ort`) + its runtime-params helper crate + the
 # Hugging Face Hub model downloader. All MIT/Apache-2.0. NOTE: `gline-rs` is young — the public
 # API (loader entry points, the `inference` call, the `orp::RuntimeParameters` helper) has shifted
