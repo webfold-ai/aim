@@ -37,7 +37,7 @@ jobs:
       - if: matrix.language == 'rust'
         uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.7.5
 
-      - uses: github/codeql-action/init@dd903d2e4f5405488e5ef1422510ee31c8b32357 # v3.27.5
+      - uses: github/codeql-action/init@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v3.27.5
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
