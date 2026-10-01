@@ -52,3 +52,21 @@ When fixed, `sangdb-bench/proof/S3Chaos.lean` and `webfold/proof/
 CaretakersHMAC.lean` re-extract from the real source.
 
 **Verified by:** bash + aeneas translation pipeline, 2026-10-01.
+
+
+## Additional attempts (2026-10-01, post-Wave-2)
+
+Tried in addition to the simple-fragment attempt:
+- Running `charon --start-from` on specific functions of the lifted s3_helpers.rs
+  to skip the SDK types — failed: `start-from` only narrows the LLBC output, it
+  doesn't change which types charon tries to lower.
+- Manually stripping the lifted code to use only the `S3Helper` struct (which
+  aeneas can handle) and stubbing the SDK calls — but that defeats the point
+  of the lift, since the load-bearing code IS the SDK call shape.
+- Confirmed the `aeneas_target.rs` mirror pattern (see caretakerd/ and
+  sangdb-bench-s3chaos/) is the right shape: it's the simplest path to formal
+  verification of the algorithm without dragging in the runtime.
+
+The blocker is upstream aeneas's lack of lowering for aws-smithy-runtime /
+hyper / tokio async combinators. The mirror pattern is the workaround until
+upstream lands that support.
