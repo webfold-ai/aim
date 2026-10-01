@@ -6,12 +6,17 @@
 #![cfg_attr(not(test), deny(unsafe_code))]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
+mod audit;
 mod mayact;
 mod verify;
 
 #[cfg(feature = "postgres")]
 mod pg_idempotency;
 
+pub use audit::{
+    AgentUsageSink, BrokerEventContext, BrokerEventContextBuilder, InMemorySink, JsonLinesSink,
+    NoopSink,
+};
 pub use mayact::{AllowAllMayActChecker, MayActChecker, MayActError};
 #[cfg(feature = "spicedb")]
 pub use mayact::SpiceDbMayActChecker;
@@ -205,6 +210,10 @@ pub struct Broker {
     idempotency: Arc<dyn IdempotencyStore>,
     may_act: Arc<dyn MayActChecker>,
     config: BrokerConfig,
+    /// Optional agent-usage event sink. When set, the broker emits
+    /// one `ptyktos.agent_usage.v1` event per successful exchange.
+    /// Default is [`NoopSink`] (no emission).
+    audit_sink: Arc<dyn AgentUsageSink>,
 }
 
 impl Broker {
@@ -222,7 +231,16 @@ impl Broker {
             idempotency,
             may_act,
             config,
+            audit_sink: Arc::new(NoopSink),
         }
+    }
+
+    /// Install an [`AgentUsageSink`]. Replaces any previously-set
+    /// sink. Cheap to call (the trait object is `Arc`-shared).
+    #[must_use]
+    pub fn with_audit_sink(mut self, sink: Arc<dyn AgentUsageSink>) -> Self {
+        self.audit_sink = sink;
+        self
     }
 
     /// Execute one RFC 8693 token-exchange.
@@ -243,6 +261,23 @@ impl Broker {
         req: &ExchangeRequest,
         idempotency_key: Option<&str>,
     ) -> Result<ExchangeResponse, BrokerError> {
+        let (resp, _fresh, _subject) = self.exchange_inner(req, idempotency_key).await?;
+        Ok(resp)
+    }
+
+    /// Internal exchange implementation. Returns the response, a
+    /// flag indicating whether this was a fresh exchange (true) or a
+    /// cache hit (false), and the verified subject (None on cache
+    /// hit, since the cached response didn't carry it). Used by
+    /// [`Self::exchange`] (which discards both extras) and
+    /// [`Self::exchange_with_audit`] (which uses them to populate
+    /// the audit row).
+    #[allow(clippy::too_many_lines)]
+    async fn exchange_inner(
+        &self,
+        req: &ExchangeRequest,
+        idempotency_key: Option<&str>,
+    ) -> Result<(ExchangeResponse, bool, Option<ResolvedToken>), BrokerError> {
         // ── 0. grant + idempotency-key presence ─────────────────────
         if req.grant_type != TOKEN_EXCHANGE_GRANT {
             return Err(BrokerError::UnsupportedGrantType);
@@ -256,7 +291,7 @@ impl Broker {
             // in practice; treat as a cache miss.
             if cached.status != 0 {
                 if let Ok(resp) = serde_json::from_slice::<ExchangeResponse>(&cached.body) {
-                    return Ok(resp);
+                    return Ok((resp, false, None));
                 }
             }
         }
@@ -457,7 +492,100 @@ impl Broker {
             "token exchanged"
         );
 
+        Ok((resp, true, Some(subject)))
+    }
+
+    /// Exchange a token and emit one `ptyktos.agent_usage.v1`
+    /// audit event to the configured sink.
+    ///
+    /// Behaves identically to [`Self::exchange`] for the wire
+    /// response; the only difference is the side-effect of recording
+    /// the event when a sink is installed. Failed exchanges do NOT
+    /// emit — the audit row is post-success only (denials are
+    /// recorded via `telos` decision receipts, not this path).
+    ///
+    /// # Errors
+    /// Same as [`Self::exchange`].
+    pub async fn exchange_with_audit(
+        &self,
+        req: &ExchangeRequest,
+        idempotency_key: Option<&str>,
+        ctx: &BrokerEventContext,
+    ) -> Result<ExchangeResponse, BrokerError> {
+        let (resp, fresh, subject) = self.exchange_inner(req, idempotency_key).await?;
+        // Audit emission is post-success-only AND fresh-only —
+        // cached replays do NOT re-emit (the original emit already
+        // happened when the cache was populated). `subject` is
+        // `None` on cache hits because the cached response didn't
+        // carry it; emission is skipped in that case too.
+        if fresh {
+            if let Some(subject) = subject {
+                self.record_agent_usage(req, &subject, ctx);
+            }
+        }
         Ok(resp)
+    }
+
+    /// Build and emit one [`aim_core::AgentUsageEvent`] for the
+    /// just-completed exchange. Failures here are logged and
+    /// swallowed — they MUST NOT fail the exchange.
+    ///
+    /// `subject` is the verified [`ResolvedToken`] — its `realm` and
+    /// `sub` flow into the audit row so the row is grounded in
+    /// verified claim shape, not in any host-supplied hint.
+    fn record_agent_usage(
+        &self,
+        req: &ExchangeRequest,
+        subject: &ResolvedToken,
+        ctx: &BrokerEventContext,
+    ) {
+        let trace_id = ctx
+            .trace_id
+            .clone()
+            .unwrap_or_else(|| "0".repeat(32));
+        let span_id = ctx.span_id.clone().unwrap_or_else(|| "0".repeat(16));
+        let mut builder = aim_core::AgentUsageEvent::builder()
+            .trace_id(trace_id)
+            .span_id(span_id)
+            .tenant_id(ctx.tenant_id.clone())
+            .realm(subject.realm)
+            .auth_subject(subject.id.clone())
+            .agent_name("aim-broker")
+            .client_family("aim-broker")
+            .protocol("a2a")
+            .transport("http")
+            .tool_name(
+                ctx.tool_name
+                    .clone()
+                    .unwrap_or_else(|| "oauth.token-exchange".to_string()),
+            )
+            .policy_decision(aim_core::PolicyDecision::Allow)
+            .status(aim_core::EventStatus::Success)
+            .duration_ms(0);
+        if let Some(parent) = &ctx.parent_span_id {
+            builder = builder.parent_span_id(parent.clone());
+        }
+        if let Some(server) = &ctx.mcp_server {
+            builder = builder.mcp_server(server.clone());
+        } else {
+            builder = builder.mcp_server("aim");
+        }
+        // The downstream audience list — joins the audit row to
+        // the verification chain.
+        if req.audience.is_empty() {
+            builder = builder.auth_subject(subject.id.clone());
+        } else {
+            builder = builder.auth_subject(format!("sub={} aud={}", subject.id, req.audience.first().map(String::as_str).unwrap_or("")));
+        }
+        match builder.build() {
+            Ok(event) => self.audit_sink.record(&event),
+            Err(e) => {
+                tracing::warn!(
+                    error = %e,
+                    "ptyktos: failed to build agent-usage event; audit row dropped"
+                );
+            }
+        }
     }
 
     /// Verify a token (any trusted issuer) and confirm `expected_audience`

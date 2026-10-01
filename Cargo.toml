@@ -7,6 +7,7 @@ members = [
     "crates/aim-server",
     "crates/aim-client",
     "crates/aim-webui",
+    "crates/ptyktos-redact",
 ]
 
 [workspace.package]
@@ -95,3 +96,8 @@ aim-issuer = { path = "crates/aim-issuer" }
 aim-broker = { path = "crates/aim-broker" }
 aim-client = { path = "crates/aim-client" }
 aim-webui = { path = "crates/aim-webui" }
+ptyktos-redact = { path = "crates/ptyktos-redact" }
+
+# Regex (zero-dep, alloc-only; Ptyktos standard-library control:
+# I/O-free crates use `regex-lite`, never `regex`).
+regex-lite = "0.1"

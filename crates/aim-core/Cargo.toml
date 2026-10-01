@@ -29,6 +29,16 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+# Ptyktos standard-library control: `aim-core` does NOT take a hard
+# dep on `ptyktos-redact` (the redactor is I/O-free too, but the
+# dependency direction would tie the two crates together). Downstream
+# consumers re-export `ptyktos-redact` results into `AgentUsageEvent`
+# fields directly; the redactor's `request_shape_hash` and
+# `argument_keys` are passed by value.
+#
+# (Previously the schema module computed its own `request_shape_hash`
+# via `sha2` + `base64` directly, so this module has no dep needs
+# beyond the existing crate surface.)
 # `sync` enables RwLock used by InMemoryIdempotency. We deliberately
 # scope this — `tokio` with `full` would pull a runtime into a
 # nominally I/O-free crate.
