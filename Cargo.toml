@@ -9,6 +9,7 @@ members = [
     "crates/aim-webui",
     "crates/ptyktos-redact",
     "crates/ptyktos-mcp-sdk",
+    "crates/ptyktos-tree-sitter",
 ]
 
 [workspace.package]
@@ -101,6 +102,7 @@ aim-client = { path = "crates/aim-client" }
 aim-webui = { path = "crates/aim-webui" }
 ptyktos-redact = { path = "crates/ptyktos-redact" }
 ptyktos-mcp-sdk = { path = "crates/ptyktos-mcp-sdk" }
+ptyktos-tree-sitter = { path = "crates/ptyktos-tree-sitter" }
 
 # Regex (zero-dep, alloc-only; Ptyktos standard-library control:
 # I/O-free crates use `regex-lite`, never `regex`).
