@@ -128,7 +128,6 @@ Ptyktos repos (per the standard-library directive):
   on `tools/call`, `conduit::otel` feature flag (Phase 5.4)
 - **`memoryfold`** — `memoryfold::audit` Postgres/SangDB sink,
   `memoryfold::audit_ch` ClickHouse feature flag (Phase 6.1)
-- **`ptyktos-mcp-sdk`** — hosted-MCP server SDK (Phase 7.1)
 - **`syndesi`** — TUI panel for the agent-usage view (Phase 6.3)
 - **`caretakerd`** — HMAC-sealed `ptyktos.agent_usage.v1` index
   (Meta 6.6)
@@ -137,6 +136,40 @@ Ptyktos repos (per the standard-library directive):
 Each of those repos consumes `aim-core` types and `ptyktos-redact`
 directly (no shared crate dependencies beyond `aim-core` for the
 identity / schema types).
+
+## `ptyktos-mcp-sdk` — hosted-MCP server SDK
+
+**Phase 7.1 landed in Ptyktos/aim** (the only Phase 7 slice that
+makes sense in this monorepo; the SDK is a sibling to `conduit`,
+not a downstream consumer).
+
+```rust
+use ptyktos_mcp_sdk::{
+    InMemoryAuditSink, McpAuditSink, McpHandler, McpToolCall, McpToolResult,
+    ToolError, ToolOutcome,
+};
+use std::sync::Arc;
+
+struct EchoHandler;
+#[async_trait::async_trait]
+impl McpHandler for EchoHandler {
+    async fn execute(&self, _name: &str, args: &serde_json::Value)
+        -> Result<McpToolResult, ToolError>
+    {
+        Ok(McpToolResult { bytes: serde_json::to_vec(args).unwrap_or_default() })
+    }
+}
+
+let sink: Arc<dyn McpAuditSink> = Arc::new(InMemoryAuditSink::new());
+let call = McpToolCall::new(sink, Arc::new(EchoHandler), "ptyktos-webfold", "customer_123");
+call.dispatch("create_incident", &serde_json::json!({"title": "x"}), None).await?;
+```
+
+The SDK is sibling to `conduit`, not a downstream consumer. The
+shared wire contract is `ptyktos.agent_usage.v1` (in `aim-core`).
+
+Tests: 16 passing (sink round-trip, dispatch success/denial,
+incoming trace-id propagation).
 
 ## License
 

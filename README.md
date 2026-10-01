@@ -72,12 +72,15 @@ identity and brokers **machine-to-machine** delegation chains
 ## What's in the box
 
 - `aim-core` — primitives: ES256 signing, JWKS, RFC 7638 `kid`,
-  `Claims`/`Realm`/`ActChain`, idempotency-store trait.
+  `Claims`/`Realm`/`ActChain`, idempotency-store trait, plus
+  `CallerIdentity` / `AgentUsageEvent` for the Ptyktos agent-
+  observability stack.
 - `aim-issuer` — initial agent-token issuance (no exchange);
   attestation gate.
 - `aim-broker` — RFC 8693 grant: idempotency cache, subject/actor
   verification, cross-realm gate, depth cap, scope attenuation,
-  SpiceDB-backed `may_act` check.
+  SpiceDB-backed `may_act` check, and `AgentUsageSink`-driven
+  `ptyktos.agent_usage.v1` audit emission on successful exchanges.
 - `aim-server` — axum HTTP binary: `/oauth/token`, `/agents/{id}/tokens`,
   `/verify`, `/healthz`, `/readyz`, `/.well-known/openid-configuration`,
   `/.well-known/jwks.json`.
@@ -85,11 +88,24 @@ identity and brokers **machine-to-machine** delegation chains
 - `aim-webui` — operator console at `/admin/*` (dashboard, JWT
   inspector, mint/exchange/verify playground, key rotation, config
   view). Optional behind the `webui` feature.
+- `ptyktos-redact` — shared redaction crate (Ptyktos agent-
+  observability stack). `DefaultClassifier` over a closed regex set;
+  `Redactor` with seed-derived deterministic `RedactionId`s; fail-
+  closed for `secret:*` kinds without a seed. Consumed by `syndesi`,
+  `conduit`, and downstream Ptyktos SDKs.
+- `ptyktos-mcp-sdk` — hosted-MCP server SDK. `McpHandler` trait +
+  `McpToolCall::dispatch` (authorize → validate → execute → audit);
+  canonical Ptyktos MCP span attribute set; `ptyktos.agent_usage.v1`
+  audit emission that survives a `conduit` outage. Sibling to
+  `conduit` — hosted MCP servers can adopt it without depending on
+  the federation/registry code.
 
 See `docs/ARCHITECTURE.md` for the crate-by-crate breakdown,
-`docs/INTEGRATIONS.md` for deployment scenarios, and
+`docs/INTEGRATIONS.md` for deployment scenarios,
 `docs/SPICEDB-SCHEMA.md` for the `may_act` schema design and
-operational workflow.
+operational workflow, and `docs/agent-observability.md` for the
+Ptyktos agent-observability stack surface (`ptyktos.agent_usage.v1`,
+caller identity, audit emission).
 
 ## Standards
 

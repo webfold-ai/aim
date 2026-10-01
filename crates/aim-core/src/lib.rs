@@ -43,8 +43,8 @@ pub use identity::{
 pub use idempotency::{CachedResponse, IdempotencyStore, InMemoryIdempotency};
 pub use keystore::{FileKeyStore, Jwk, Jwks, KeyStore, Kid};
 pub use schema::{
-    AgentUsageEvent, ArgumentKey, DownstreamCall, EventError, EventStatus, PolicyDecision,
-    AGENT_USAGE_SCHEMA_V1,
+    shape_hash_from_bytes, shape_hash_from_value, AgentUsageEvent, ArgumentKey, DownstreamCall,
+    EventError, EventStatus, PolicyDecision, AGENT_USAGE_SCHEMA_V1,
 };
 pub use signer::JwtSigner;
 

@@ -1,0 +1,56 @@
+[package]
+name = "ptyktos-mcp-sdk"
+description = "Hosted-MCP server SDK for the Ptyktos agent-observability stack. Tower middleware that wraps MCP server tool handlers with the canonical Ptyktos OTel span family and emits `ptyktos.agent_usage.v1` audit rows on every invocation, even when the gateway is bypassed."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Compile the OTel span emission path. When disabled, the SDK still
+# emits `ptyktos.agent_usage.v1` audit rows (the in-memory store is
+# always available); the feature gate just controls whether the OTel
+# `mcp.*` span family is constructed.
+otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-semantic-conventions"]
+# Json-lines audit sink re-exported from `aim-broker`.
+jsonl-sink = ["aim-broker"]
+
+[dependencies]
+# Ptyktos substrate. aim-core provides AgentUsageEvent + CallerIdentity.
+# The SDK does NOT depend on `aim-broker` directly — it has its own
+# `McpAuditSink` trait so hosted MCP servers don't need to take a
+# broker dep. The `jsonl-sink` feature re-exports `aim-broker`'s
+# reference JSON-lines sink for callers that want the same wire format
+# as the broker side.
+aim-core = { workspace = true }
+aim-broker = { workspace = true, default-features = false, optional = true }
+
+# Async + tower middleware
+tokio = { workspace = true, features = ["sync", "time", "rt"] }
+async-trait = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+uuid = { workspace = true }
+
+# Tracing
+tracing = { workspace = true }
+
+# OTel (optional, behind `otel` feature)
+opentelemetry = { workspace = true, optional = true }
+opentelemetry_sdk = { workspace = true, optional = true, features = ["trace", "rt-tokio"] }
+opentelemetry-semantic-conventions = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
