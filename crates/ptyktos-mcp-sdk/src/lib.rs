@@ -54,6 +54,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
 mod audit;
+mod cache;
 mod handler;
 mod shape;
 mod span;
@@ -62,6 +63,7 @@ pub use audit::{InMemoryAuditSink, JsonLinesAuditSink, McpAuditSink, NoopAuditSi
 pub use handler::{McpHandler, McpToolCall, McpToolResult, ToolError, ToolOutcome};
 pub use shape::{argument_keys, canonical_bytes, shape_hash};
 pub use span::{McpSpanContext, SpanAttribute};
+pub use cache::{CacheContract, CacheHint};
 
 // Re-export the wire contract types so SDK consumers don't need to
 // pin `aim-core` separately.
