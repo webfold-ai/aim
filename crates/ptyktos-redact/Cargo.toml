@@ -1,0 +1,34 @@
+[package]
+name = "ptyktos-redact"
+description = "Structured redaction for the Ptyktos agent observability stack. Shared by `aim-core` (claim shaping), `syndesi::threat` (universal threat scan), and `conduit` (MCP tool argument redaction)."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Exposes `Redactor::seed_for_test` for integration tests in
+# downstream crates.
+test-helpers = []
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+tracing = { workspace = true }
+# Ptyktos standard-library control: I/O-free crates use `regex-lite`
+# (zero-dep, alloc-only). The full `regex` crate is reserved for
+# crates that already pull in `regex-automata` for non-classifier
+# purposes.
+regex-lite = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

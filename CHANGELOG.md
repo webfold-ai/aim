@@ -4,6 +4,64 @@ All notable changes to AIM are recorded here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow
 [SemVer](https://semver.org/).
 
+## [Unreleased] — v0.2.0 (preparing — Ptyktos agent-observability substrate)
+
+The substrate slice of the Ptyktos agent-observability stack
+(`docs/agent-observability.md`). Conduit/memoryfold/telos/mcp-sdk
+integration consumes these types from those repos — see
+`~/projects/ptyktos/drafts/agent-observability-stack/README.md`
+for the full plan.
+
+### Added
+
+- **`aim-core::identity`** — typed caller identity (`CallerIdentity`,
+  `ResolvedCaller::{Authenticated, Anonymous}`, `AnonymousCaller`).
+  Header-driven: `MCP-Client-Name`, `MCP-Client-Version`,
+  `x-p-ptyktos-agent`, `User-Agent`, `x-p-protocol`, `x-p-transport`.
+  Closed enums: `ClientFamily` (12 variants incl. `Ptyktos`),
+  `ProtocolHint` (`Mcp` default), `TransportHint`
+  (`StreamableHttp` default). Realm derivation from SPIFFE URIs +
+  nested `act` chains (matches `aim-broker::effective_subject_realm`).
+- **`aim-core::schema`** — `ptyktos.agent_usage.v1` audit row
+  (`AgentUsageEvent`), fluent builder with invariants (32-char
+  lowercase hex `trace_id`, 16-char `span_id`, non-empty `tool_name`).
+  Closed enums: `EventStatus`, `PolicyDecision`, `ActorType`. Child
+  records: `DownstreamCall`, `ArgumentKey`. Helpers:
+  `shape_hash_from_value` (sha256 base64url) for the
+  `request_shape_hash` join key.
+- **`aim-broker::audit`** — `AgentUsageSink` trait with
+  `NoopSink` / `InMemorySink` / `JsonLinesSink`. `BrokerEventContext`
+  builder. `Broker::with_audit_sink` + `Broker::exchange_with_audit`
+  emit one row per successful exchange; idempotency-key cache hits
+  do NOT re-emit (the verified subject's `realm` and `sub` flow
+  into the row, not any host-supplied hint).
+- **`ptyktos-redact`** — new workspace member. `DefaultClassifier`
+  (closed regex set: email, phone, AU ABN/TFN/Medicare, IP, bearer
+  tokens, AWS access/secret keys, private keys, URLs with secrets,
+  Luhn-validated credit cards). `Shape` + `ShapeHash` for the
+  request_shape_hash join. `Redactor` with seed-derived
+  deterministic `RedactionId` (sha256(seed || kind || shape));
+  fail-closed for `secret:*` kinds without a seed; idempotent.
+- **`ptyktos-mcp-sdk`** — new workspace member (Phase 7.1). Hosted-
+  MCP server SDK: `McpHandler` trait, `McpToolCall::dispatch`
+  orchestrates authorize→validate→execute→audit; `McpSpanContext`
+  with the canonical Ptyktos MCP span-attribute constants;
+  `McpAuditSink` trait with `NoopAuditSink`, `InMemoryAuditSink`,
+  `JsonLinesAuditSink`; argument-keys + shape-hash extraction.
+  Sibling to `conduit` — does NOT depend on `conduit` itself.
+- **`docs/agent-observability.md`** — wire contract, surface, tests,
+  and out-of-scope list for the work in other Ptyktos repos.
+
+### Tests
+
+- `aim-core`: 66 (8 new identity + 12 new schema tests).
+- `aim-broker`: 39 unit + 4 integration (audit emission, cache hit
+  idempotency, denied-exchange no-emit, JSON round-trip).
+- `ptyktos-redact`: 25 (classifier, shape, redactor).
+- `ptyktos-mcp-sdk`: 16 (sink round-trip, dispatch success/denial,
+  incoming trace-id propagation).
+- Total: **150 tests passing across the agent-observability crates**.
+
 ## [Unreleased] — v0.1.0 (preparing)
 
 First functional release. AIM is a Non-Human Identity (NHI) provider

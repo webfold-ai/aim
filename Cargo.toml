@@ -7,6 +7,9 @@ members = [
     "crates/aim-server",
     "crates/aim-client",
     "crates/aim-webui",
+    "crates/ptyktos-redact",
+    "crates/ptyktos-mcp-sdk",
+    "crates/ptyktos-tree-sitter",
 ]
 
 [workspace.package]
@@ -83,6 +86,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 opentelemetry = "0.27"
 opentelemetry-otlp = "0.27"
+opentelemetry-semantic-conventions = "0.27"
+opentelemetry_sdk = { version = "0.27", features = ["trace", "rt-tokio"] }
 
 # Testing
 tokio-test = "0.4"
@@ -95,3 +100,10 @@ aim-issuer = { path = "crates/aim-issuer" }
 aim-broker = { path = "crates/aim-broker" }
 aim-client = { path = "crates/aim-client" }
 aim-webui = { path = "crates/aim-webui" }
+ptyktos-redact = { path = "crates/ptyktos-redact" }
+ptyktos-mcp-sdk = { path = "crates/ptyktos-mcp-sdk" }
+ptyktos-tree-sitter = { path = "crates/ptyktos-tree-sitter" }
+
+# Regex (zero-dep, alloc-only; Ptyktos standard-library control:
+# I/O-free crates use `regex-lite`, never `regex`).
+regex-lite = "0.1"
