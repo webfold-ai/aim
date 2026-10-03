@@ -1,0 +1,25 @@
+name: money-proof-gate
+# Builds formance-verify, telos-verify and meteroid/proof and fails if any is red (or grows a `sorry`).
+# NOTE: org CI is billing-blocked (2026-10-03) — the local run in docs/money-proof-gate.md is the exit test
+# until that is resolved; this workflow is the enforced form once runners are available.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan (Lean toolchain manager)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Run the gate
+        run: scripts/money-proof-gate.sh
+        # song lives on private gitlab: set SONG_URL (with a token) via a repo secret before this can go green in CI.

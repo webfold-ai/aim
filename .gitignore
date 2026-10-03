@@ -23,3 +23,6 @@ Thumbs.db
 # Test artefacts
 /tmp/
 /test-output/
+
+# money-proof-gate per-run scratch
+/.proof-gate-work/

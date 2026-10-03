@@ -1,0 +1,2 @@
+# name allowed-sorry-count. Known-open unproven obligations; gate is RED if the count rises. GATE_STRICT_SORRY=1 ignores this file.
+telos-verify 4
