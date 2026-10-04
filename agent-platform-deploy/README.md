@@ -70,6 +70,11 @@ Every one of these was a measured failure, not a preference:
 | seed never sets a password | `set-admin-password.ts` (scrypt, app's own `hashPassword`; hash lives on `org_members`) |
 | login gates on an APPROVED `non_zero.workspace_join_requests` row | `grant-admin-workspace.ts` |
 
+**To re-seed after a reset, run `xyne/restore-login.sh`** — it does the Prisma generate at the
+right version, applies `patch_seed.py`, seeds, sets the password and approves the join request,
+in that order. Run it detached: step 3 takes 15+ minutes on an already-seeded DB and plateaus
+without being hung.
+
 **`services:raw` is the only seeder** and is deliberately skipped — it regenerates a
 compose file that uses `build:`. Run the seed by hand after any reset:
 
