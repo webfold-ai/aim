@@ -49,8 +49,11 @@ Every one of these was a measured failure, not a preference:
   `restart: unless-stopped`, so a CT restart brings the whole bench back by itself.
 - **`docker exec` does not work** (`runc` cannot create its process file under
   `/run/user/0`). Use `docker logs`.
-- **`pct exec` intermittently wedges** — a CT restart clears it. If `pct exec` returns
-  nothing, that is the symptom.
+- **`pct exec` wedged because the CT was at its memory ceiling** — measured 5220 MB against a
+  6144 MB limit while the host's swap was 100% full (7/7 GB). `pct exec` returned nothing at
+  all, which looks identical to a hang. Raised to 12288 MB (`pct set 9101 --memory 12288`);
+  the host had 33 GB free. Now steady at ~5.6 GB with 5 consecutive clean `pct exec` probes.
+  If `pct exec` ever returns nothing again, check `memory.current` in the CT's cgroup first.
 
 ## xyne upstream drift worked around
 
