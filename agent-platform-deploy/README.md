@@ -55,6 +55,17 @@ Every one of these was a measured failure, not a preference:
   the host had 33 GB free. Now steady at ~5.6 GB with 5 consecutive clean `pct exec` probes.
   If `pct exec` ever returns nothing again, check `memory.current` in the CT's cgroup first.
 
+## Durability
+
+The container is `onboot: 1` with `startup order=1,up=30`, so it returns by itself after a
+**Proxmox host reboot** as well as a container one. Verified with an actual `pct reboot 9101`:
+dockerd came up under OpenRC, all seven containers were back within 3 minutes, and agno UI,
+agno API, xyne dashboard and the xyne login all answered 200. xyne sessions survive the reboot
+because `JWT_SECRET` is persisted in the generated `.env.local` inside the volume.
+
+The **host** has deliberately not been rebooted and should not be by an agent — it carries 96
+days of uptime and 24 other guests. The `onboot` flag is what removes the need for that test.
+
 ## xyne upstream drift worked around
 
 `scripts/seed.ts` does not run against its own schema at this commit. Fixes are in
