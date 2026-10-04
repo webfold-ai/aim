@@ -14,8 +14,11 @@ bridge `twndev`. Docker runs **inside** the container; the Proxmox host has no D
 
 ## Operating it
 
+**Check everything at once:** `./agent-platform-deploy/check-bench.sh` — container states,
+memory, all four endpoints, and a real xyne login. Exit 0 means healthy.
+
 ```bash
-export SSH_AUTH_SOCK=/run/user/1000/gcr/.ssh     # default agent socket on this box is EMPTY
+export SSH_AUTH_SOCK=/run/user/1000/gcr/.ssh     # see the socket note below
 ssh root@10.0.101.3
 
 pct exec 9101 -- docker ps                        # status
@@ -26,6 +29,20 @@ pct exec 9101 -- docker logs xyne-stack --tail 50 # NOT `docker exec` — see go
 
 Compose files live **inside** the container at `/opt/agno/docker-compose.yml` and
 `/opt/xyne/docker-compose.yml`; the sources of truth are in `agno/` and `xyne/` here.
+
+### The agent socket trap
+
+This box has **two** SSH agent sockets and `SSH_AUTH_SOCK` may already point at the wrong one:
+
+```
+/run/user/1000/openssh_agent   <- often inherited; exists, but does NOT carry the Proxmox key
+/run/user/1000/gcr/.ssh        <- carries it
+```
+
+Using the wrong one fails with a bare `Permission denied (publickey)`, which reads as a
+permissions problem rather than a wrong-socket problem — the same shape of mistake as the
+`pct create` failure. `check-bench.sh` therefore does **not** inherit `SSH_AUTH_SOCK`; it
+defaults to the known-good socket and honours `BENCH_SSH_SOCK` as an override.
 
 ## Why it is built this way
 
