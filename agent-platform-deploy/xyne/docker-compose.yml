@@ -1,0 +1,138 @@
+name: xyne
+
+# Infrastructure is run as plain privileged containers instead of via the repo's
+# `services:sh`. Reason: the repo's postgres service uses `build:` (docker/Dockerfile.postgres),
+# and `docker build` cannot request --privileged, so every RUN step dies in this nested LXC with
+# "unable to apply caps: operation not permitted". `docker run --privileged` works fine.
+# The repo's own init-db.sh is bind-mounted instead of COPY+chmod'd into a built image.
+
+services:
+  postgres:
+    image: mirror.gcr.io/library/postgres:16-alpine
+    container_name: xyne-postgres
+    privileged: true
+    restart: unless-stopped
+    shm_size: 512mb
+    environment:
+      POSTGRES_USER: xyne
+      POSTGRES_PASSWORD: xyne123
+      POSTGRES_DB: xyne_dev_db
+    command: >
+      postgres
+      -c wal_level=logical
+      -c max_replication_slots=20
+      -c max_wal_senders=20
+      -c max_connections=300
+    volumes:
+      - xyne-pgdata:/var/lib/postgresql/data
+      - /var/lib/docker/volumes/xyne_xyne-src/_data/docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    ports:
+      - "5433:5432"
+
+  redis:
+    image: mirror.gcr.io/library/redis:7-alpine
+    container_name: xyne-redis
+    privileged: true
+    restart: unless-stopped
+    command: redis-server --save "" --appendonly no
+    ports:
+      - "6379:6379"
+
+  zero-cache:
+    image: mirror.gcr.io/rocicorp/zero:1.9.0
+    container_name: xyne-zero-cache
+    privileged: true
+    restart: unless-stopped
+    # zero runs in production mode by default and refuses to boot without an admin
+    # secret: "missing --admin-password: required in production mode". The repo's own
+    # compose injects it from the generated backend env file; do the same.
+    env_file:
+      - /var/lib/docker/volumes/xyne_xyne-src/_data/apps/backend/.env.local
+    environment:
+      ZERO_UPSTREAM_DB: postgresql://xyne:xyne123@postgres:5432/xyne_dev_db
+      ZERO_CVR_DB: postgresql://xyne:xyne123@postgres:5432/xyne_dev_db
+      ZERO_CHANGE_DB: postgresql://xyne:xyne123@postgres:5432/xyne_dev_db
+    ports:
+      - "4850:4850"
+    depends_on:
+      - postgres
+
+  # Everything is driven by the repo's OWN scripts, exactly as docs/setup says:
+  #   pnpm run bootstrap:raw
+  #     = env:setup -> setup (install + build shared) -> secrets -> services:raw
+  #       -> dev:all:plain (concurrently: backend, worker, dashboard, claw, auth, auth-ui)
+  #
+  # services:raw is kept but its failure is tolerated (|| true): the repo regenerates its own
+  # compose file and tries to build images, which cannot work here. The infra it would have
+  # started is provided by the three services above instead.
+  #
+  # The container needs /var/run/docker.sock so compose operations can talk to the daemon.
+
+  xyne:
+    image: node:22-bookworm
+    container_name: xyne-stack
+    privileged: true
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - xyne-src:/app
+      - xyne-pnstore:/pnpm-store
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      PNPM_HOME: /pnpm-store
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      PUPPETEER_SKIP_DOWNLOAD: "1"
+      CI: "true"
+      XYNE_DEV_APPS: all
+      DATABASE_HOST: postgres
+      DATABASE_USER: xyne
+      DATABASE_PASSWORD: xyne123
+      REDIS_HOST: redis
+      DATABASE_URL: postgresql://xyne:xyne123@postgres:5432/xyne_dev_db
+      COMMON_DATABASE_URL: postgresql://xyne:xyne123@postgres:5432/xyne_common?schema=common
+      COMMON_DATABASE_DIRECT_URL: postgresql://xyne:xyne123@postgres:5432/xyne_common?schema=common
+      PATH: /app/node_modules/.bin:/app/apps/backend/node_modules/.bin:/usr/local/bin:/usr/bin:/bin
+    ports:
+      - "3001:3001"
+      - "5173:5173"
+      - "3002:3002"
+      - "3003:3003"
+    depends_on:
+      - postgres
+      - redis
+      - zero-cache
+    command:
+      - bash
+      - -lc
+      - |
+        set -o pipefail
+        apt-get update -qq
+        apt-get install -y -qq git python3 build-essential docker.io curl
+        mkdir -p /usr/local/lib/docker/cli-plugins
+        curl -fsSL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 \
+          -o /usr/local/lib/docker/cli-plugins/docker-compose || true
+        chmod +x /usr/local/lib/docker/cli-plugins/docker-compose 2>/dev/null || true
+        corepack enable
+        corepack prepare pnpm@10.15.0 --activate
+        if [ ! -d /app/.git ]; then
+          git clone --depth 1 https://github.com/juspay/xyne-spaces.git /app
+        fi
+        pnpm config set store-dir /pnpm-store
+        pnpm install --config.strict-dep-builds=false --ignore-scripts
+        pnpm run env:setup
+        pnpm run setup
+        pnpm run secrets
+        pnpm run services:raw || true
+        pnpm --filter xyne-spaces-backend run db:generate || true
+        pnpm --filter xyne-spaces-backend run db:common:generate || true
+        pnpm --filter xyne-spaces-backend run db:push || true
+        pnpm --filter xyne-spaces-backend run db:common:push || true
+        # services:raw normally seeds the admin user; we skip that phase, so seed explicitly.
+        # Without it the users table is empty and every login fails.
+        (cd apps/backend && pnpm exec ts-node scripts/seed.ts) || true
+        pnpm run dev:all:plain
+
+volumes:
+  xyne-src:
+  xyne-pnstore:
+  xyne-pgdata:

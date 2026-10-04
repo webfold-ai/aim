@@ -1,0 +1,59 @@
+name: agno
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: agno-db
+    privileged: true
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agno
+      POSTGRES_PASSWORD: agno
+      POSTGRES_DB: agno
+    volumes:
+      - agno-db-data:/var/lib/postgresql/data
+    # nested-in-LXC: docker exec/healthcheck fails on the runroot path, so no healthcheck.
+    # readiness is verified over the network instead.
+
+  agentos:
+    image: agnohq/python:3.14
+    container_name: agno-agentos
+    privileged: true
+    restart: unless-stopped
+    working_dir: /app
+    command:
+      - bash
+      - -lc
+      - pip install --no-cache-dir "agno[os]" openai psycopg2-binary fastapi "uvicorn[standard]" && exec uvicorn app:app --host 0.0.0.0 --port 7778
+    volumes:
+      - ./app.py:/app/app.py:ro
+    environment:
+      AGNO_DB_URL: postgresql+psycopg2://agno:agno@db:5432/agno
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+    ports:
+      - "7778:7778"
+    depends_on:
+      - db
+
+  agent-ui:
+    image: node:22-alpine
+    container_name: agno-agent-ui
+    privileged: true
+    restart: unless-stopped
+    working_dir: /ui
+    command: >
+      sh -c "apk add --no-cache git python3 make gcc &&
+             # idempotent: the ui-build volume persists across restarts, so only clone once
+             if [ ! -d /ui/.git ]; then git clone --depth 1 https://github.com/agno-agi/agent-ui.git .; fi &&
+             npm install -g pnpm && pnpm install --network-concurrency 4 --config.strict-dep-builds=false &&
+             pnpm build && pnpm start --port 3000"
+    volumes:
+      - ui-build:/ui
+    ports:
+      - "7777:3000"
+    environment:
+      VITE_API_URL: http://10.6.45.20:7778
+
+volumes:
+  agno-db-data:
+  ui-build:
