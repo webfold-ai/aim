@@ -87,3 +87,28 @@ pct exec 9101 -- tail -30 /var/lib/docker/volumes/xyne_xyne-src/_data/seed.log
 The backend's generated `.env.local` points at `localhost:5433`, which inside the stack
 container is the container itself — `DATABASE_URL` and friends are overridden to
 `postgres:5432` on the compose network.
+## kaneo — staged, not deployed
+
+`kaneo/` holds a ready-to-run stack. Clay scoped this bench to "both" platforms (agno + xyne),
+so it was prepared rather than deployed, and it is not running.
+
+kaneo is the easiest of the three: upstream ships `compose.yml` with a **published image**
+(`ghcr.io/usekaneo/kaneo:latest`), so unlike xyne there is nothing to build and none of the
+seed patching applies. The image pull is verified.
+
+```bash
+pct exec 9101 -- sh -c 'cd /opt/kaneo && docker compose up -d'   # -> http://10.0.64.20:5273
+```
+
+Staged at `/opt/kaneo/` (compose + a generated `.env` with a real `AUTH_SECRET`, mode 600).
+Port **5273**, because xyne's dashboard owns 5173.
+
+Two things to know before running it:
+
+- **There is no seeded account.** Sign-up is the only way in, and `KANEO_CLIENT_URL` must be the
+  bench address or the browser will call `localhost` and lose CORS and first-party cookies.
+- **Do not confuse it with `nexus`.** `planning/unified-platform/kaneo-web-recipe.md` documents
+  kaneo's web API being *reimplemented in Rust* against `nexus`, and its Risk 1 is a genuine
+  blocker — that port creates no `Workspace` row at sign-up, so every project/task route answers
+  403. That is a problem with the Rust reimplementation, **not** with upstream kaneo, which is
+  what this compose deploys.

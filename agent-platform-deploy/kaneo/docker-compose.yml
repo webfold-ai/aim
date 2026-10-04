@@ -1,0 +1,57 @@
+name: kaneo
+
+# PREPARED, NOT DEPLOYED.
+#
+# Clay scoped this bench to "both" platforms (agno + xyne). kaneo is a third, real, and
+# trivially dockerizable — upstream ships compose.yml with a published image
+# (ghcr.io/usekaneo/kaneo:latest), so unlike xyne there is nothing to build. It is staged here
+# so deploying it is one command if he says yes.
+#
+# To deploy:
+#   pct exec 9101 -- sh -c 'cd /opt/kaneo && docker compose up -d'
+#
+# Adaptations forced by this bench, each one a measured constraint rather than a preference:
+#
+#   privileged: true   runc in this nested LXC cannot apply capabilities, so every container
+#                      needs it ("unable to apply caps: operation not permitted").
+#
+#   :5273 not :5173    xyne's dashboard already owns 5173 on this host.
+#
+#   no healthcheck     docker exec/healthcheck fails on the nested runroot path
+#                      (/run/user/0); readiness is checked over the network instead.
+#
+#   KANEO_CLIENT_URL   upstream's .env.sample points at localhost:5173. Left as-is the browser
+#                      would try to reach the user's own machine, and CORS/cookies would be
+#                      wrong. Must be the bench address.
+
+services:
+  postgres:
+    image: mirror.gcr.io/library/postgres:16-alpine
+    container_name: kaneo-postgres
+    privileged: true
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kaneo
+      POSTGRES_DB: kaneo
+      POSTGRES_PASSWORD: kaneo-bench-pw
+      # explicit host/port so the derived DATABASE_URL is actually formed —
+      # per .env.sample, POSTGRES_DB/POSTGRES_USER alone are not enough
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    volumes:
+      - kaneo-pgdata:/var/lib/postgresql/data
+
+  kaneo:
+    image: ghcr.io/usekaneo/kaneo:latest
+    container_name: kaneo-app
+    privileged: true
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    env_file:
+      - .env
+    ports:
+      - "5273:5173"
+
+volumes:
+  kaneo-pgdata:
