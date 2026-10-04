@@ -44,6 +44,25 @@ permissions problem rather than a wrong-socket problem — the same shape of mis
 `pct create` failure. `check-bench.sh` therefore does **not** inherit `SSH_AUTH_SOCK`; it
 defaults to the known-good socket and honours `BENCH_SSH_SOCK` as an override.
 
+### Leftovers from the 2026-10-03 host install
+
+The host cleanup removed `/opt/xyne` but **left the processes running** — a `pnpm run dev` ->
+vite chain (5 pids) still holding a deleted cwd and **1078 MB** of host RAM. Found and stopped
+2026-10-05.
+
+It was bound to `127.0.0.1:5173` only, so it was never reachable on `10.0.101.x` — but that is
+luck, not care: `--host 0.0.0.0` was in the original command line and only the bind address kept
+it off the management VLAN. **Removing a directory is not removing a deployment.** After any
+service deployment on the hypervisor, check for surviving processes:
+
+```bash
+ls -l /proc/*/cwd 2>/dev/null | grep deleted
+ss -tlnp | grep -E ':5173|:3001'
+```
+
+Host swap is still fully consumed (7/7 GB) after the cleanup, which is the pressure that caused
+the `pct exec` wedges documented above.
+
 ## Why it is built this way
 
 Every one of these was a measured failure, not a preference:
