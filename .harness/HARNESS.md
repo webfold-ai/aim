@@ -1,6 +1,6 @@
-# Harness — merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency
+# Harness — Extract kaneo UI backend contract into machine-readable TSV (routes, ws events, auth, tables) for the unified platform phase 0
 
-repo: /home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge · phase: Planning
+repo: /home/ctown/orca/workspaces/projects/ufp-kaneo · phase: Planning
 
 status: **FRESH**
 
