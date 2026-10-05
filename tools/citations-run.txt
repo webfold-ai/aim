@@ -1,0 +1,8 @@
+# citation check, 2026-10-05T14:23:18Z, commit 46d8941c
+# baseline: commit 76a8d96f had no checker, 0 citations machine-checked
+RESULT.md: 27 structural citations, 25 content claims checked
+0 failures
+exit=0
+negative control ok: the checker rejects a bad line and a missing file
+exit=0
+# cargo test / cargo clippy runs: 0 on both commits; no Rust was compiled (cargo-slot gate refused, see bench/cargo-slot-probe.log)
