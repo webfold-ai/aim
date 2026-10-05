@@ -1,0 +1,26 @@
+repo	web_entry	ui_files	dockerfile_exposes	has_bin	verdict	evidence
+payments	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+ptyktos-api	0	0	1	no	customer-facing	web_entry=0 ui_files=0 dockerfile_exposes=1 has_bin=no
+glossa	0	3	0	no	customer-facing	web_entry=0 ui_files=3 dockerfile_exposes=0 has_bin=no
+sangsec	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+intent	1	0	0	no	customer-facing	web_entry=1 ui_files=0 dockerfile_exposes=0 has_bin=no
+caretaker	0	0	1	no	customer-facing	web_entry=0 ui_files=0 dockerfile_exposes=1 has_bin=no
+sdirstat-desktop	1	0	0	no	customer-facing	web_entry=1 ui_files=0 dockerfile_exposes=0 has_bin=no
+ptyktos-webgui	0	0	1	no	customer-facing	web_entry=0 ui_files=0 dockerfile_exposes=1 has_bin=no
+nodebench	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+transport	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+webfold	4	0	0	no	customer-facing	web_entry=4 ui_files=0 dockerfile_exposes=0 has_bin=no
+telos	5	81	1	no	customer-facing	web_entry=5 ui_files=81 dockerfile_exposes=1 has_bin=no
+servelet	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+domain-ontologies	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+youtube-transcript-mcp	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+ptyktos-website	1	28	1	no	customer-facing	web_entry=1 ui_files=28 dockerfile_exposes=1 has_bin=no
+telos-verify	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+ptyktos-coding-agent	5	114	0	no	customer-facing	web_entry=5 ui_files=114 dockerfile_exposes=0 has_bin=no
+hashtrinity	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+glossa-website	1	24	1	no	customer-facing	web_entry=1 ui_files=24 dockerfile_exposes=1 has_bin=no
+hashtrinity-workshop	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+lexigraph	0	0	1	no	customer-facing	web_entry=0 ui_files=0 dockerfile_exposes=1 has_bin=no
+syndesi	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
+margin	4	4	0	no	customer-facing	web_entry=4 ui_files=4 dockerfile_exposes=0 has_bin=no
+conduit	0	0	0	no	infra	web_entry=0 ui_files=0 dockerfile_exposes=0 has_bin=no
