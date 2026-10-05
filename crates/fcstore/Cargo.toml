@@ -1,0 +1,24 @@
+[package]
+name = "fcstore"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["TWN Systems / Tasmanian Cloud"]
+description = "Content-addressed chunk store and snapshot manifest for backing Firecracker microVM sandbox disks, shaped like SangStore's object log."
+publish = false
+
+# Its own workspace on purpose: this crate is a standalone prototype and must not
+# perturb the shared workspace lockfile of the aim repository.
+[workspace]
+
+[dependencies]
+blake3 = "1"
+
+[[bin]]
+name = "fcstore-bench"
+path = "src/bin/fcstore_bench.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
