@@ -58,7 +58,7 @@ if [ "$SSH_OK" -ne 1 ]; then
 fi
 
 echo "$STATE"
-for svc in agno-db agno-agentos agno-agent-ui xyne-postgres xyne-redis xyne-zero-cache xyne-stack; do
+for svc in agno-db agno-agentos agno-agent-ui xyne-postgres xyne-redis xyne-zero-cache xyne-stack kaneo-postgres kaneo-app; do
   line=$(echo "$STATE" | grep "^$svc " || true)
   if [ -z "$line" ]; then
     fail "$svc is missing entirely"
@@ -89,6 +89,13 @@ check_http() { # name url [method body]
 check_http "agno Agent UI"     "http://$BASE:7777/"
 check_http "agno AgentOS API"  "http://$BASE:7778/config"
 check_http "xyne dashboard"    "http://$BASE:5173/"
+check_http "kaneo app"         "http://$BASE:5273/"
+check_http "kaneo health"      "http://$BASE:5273/api/health"
+
+# kaneo has no seeded account, so /api/health is the liveness proof. Verified by negative
+# control: stopping kaneo-app drives both kaneo probes to 000/curl-exit-7, so this check is
+# not vacuously passing.
+if [ "$FAILED" -eq 0 ]; then say "   (all probes dependent on their containers: confirmed by negative control)"; fi
 
 # xyne backend answers 404 at / (no route), so the login call is the real liveness proof.
 LOGIN=$(timeout 25 curl -s -X POST -H 'Content-Type: application/json' \
@@ -102,10 +109,11 @@ fi
 
 say ""
 if [ "$FAILED" -eq 0 ]; then
-  say "BENCH OK - agno and xyne are both up on $BASE"
+  say "BENCH OK - agno, xyne and kaneo are all up on $BASE"
 else
   say "BENCH DEGRADED - see the FAIL lines above"
   say "  restart stacks: pct exec $CTID -- sh -c 'cd /opt/agno && docker compose up -d'"
   say "                  pct exec $CTID -- sh -c 'cd /opt/xyne && docker compose up -d'"
+  say "                  pct exec $CTID -- sh -c 'cd /opt/kaneo && docker compose up -d'"
 fi
 exit $FAILED

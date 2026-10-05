@@ -10,7 +10,9 @@ bridge `twndev`. Docker runs **inside** the container; the Proxmox host has no D
 | agno AgentOS API | http://10.0.64.20:7778 | agno 3.1.1 + Postgres(pgvector); chat needs `OPENAI_API_KEY` |
 | xyne dashboard | http://10.0.64.20:5173 | `admin@xyne.ai` / `xynelocal@123` |
 | xyne backend API | http://10.0.64.20:3001 | login: `POST /api/v2/auth/email/login` |
-| xyne claw | http://10.0.64.20:3002 | |
+| xyne claw | http://10.0.64.20:3002 |
+| kaneo app | http://10.0.64.20:5273 |
+| kaneo health | http://10.0.64.20:5273/api/health | |
 
 ## Operating it
 
@@ -134,10 +136,30 @@ pct exec 9101 -- tail -30 /var/lib/docker/volumes/xyne_xyne-src/_data/seed.log
 The backend's generated `.env.local` points at `localhost:5433`, which inside the stack
 container is the container itself — `DATABASE_URL` and friends are overridden to
 `postgres:5432` on the compose network.
-## kaneo — staged, not deployed
+## kaneo — deployed
 
-`kaneo/` holds a ready-to-run stack. Clay scoped this bench to "both" platforms (agno + xyne),
-so it was prepared rather than deployed, and it is not running.
+Deployed 2026-10-05 on **port 5273** (xyne's dashboard already owns 5173). No seeded account:
+sign up at the URL. `KANEO_CLIENT_URL` is set to the bench address — upstream ships
+`localhost:5173`, which would make the browser call the user's own machine and lose CORS and
+first-party cookies.
+
+It was the easy one: upstream ships a **published image** (`ghcr.io/usekaneo/kaneo:latest`), so
+unlike xyne there is nothing to build and none of the seed patching applies.
+
+**Verified by negative control**, not just asserted: with `docker stop kaneo-app` both kaneo
+probes fall to `000` / curl exit 7, and they return to 200 when it is restarted. The check is
+not vacuously passing.
+
+Do not confuse it with `nexus`: `planning/unified-platform/kaneo-web-recipe.md` documents kaneo's
+web API being *reimplemented in Rust* against nexus, and its Risk 1 is a genuine blocker — that
+port creates no `Workspace` row at sign-up, so every project/task route answers 403. That is a
+problem with the Rust reimplementation, **not** with upstream kaneo, which is what is deployed
+here.
+
+## kaneo — history (staged, not deployed)
+
+`kaneo/` originally held a ready-to-run stack. Clay scoped this bench to "both" platforms
+(agno + xyne), so it was prepared rather than deployed, and it was not running at that point.
 
 kaneo is the easiest of the three: upstream ships `compose.yml` with a **published image**
 (`ghcr.io/usekaneo/kaneo:latest`), so unlike xyne there is nothing to build and none of the
