@@ -1,6 +1,6 @@
 {
-  "task": "merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency",
-  "repo_root": "/home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge",
+  "task": "Review where Definition of Done is declared vs enforced in CI across 16 Ptyktos repos",
+  "repo_root": "/home/ctown/orca/workspaces/projects/review-dod-ci-matrix",
   "created_by": "syndesi harness",
   "phase": "Planning",
   "constraints": [
@@ -186,8 +186,8 @@
       "blocking": true
     }
   ],
-  "created_unix": 1790399502,
-  "task_hash": "6eb649ba6a81381c",
+  "created_unix": 1790958641,
+  "task_hash": "b405481ead08546f",
   "sources": [
     {
       "path": "/home/ctown/.config/opencode/AGENTS.md",
