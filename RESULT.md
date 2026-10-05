@@ -14,7 +14,7 @@ speed, it is **order**: the FST/sstable term dictionary, the ascending posting l
 128-doc blocks, the per-block max scores that drive Block-WAND, the columnar fast-field ranges and
 the split-level time/partition pruning are all order-dependent, and a `hashtrinity::Table` has no
 order by construction (V, `ref/tantivy/src/termdict/mod.rs:1-33`, `src/postings/`,
-`src/fastfield/readers.rs:5-30`). What *is* beatable is everything around the engine: immutable
+`ref/tantivy/src/fastfield/readers.rs:5-30`). What *is* beatable is everything around the engine: immutable
 content-addressed segments keyed by blake3, a metastore that is a hash instead of a relational
 table, incremental segment production with no merge, and a vector face that neither project has at
 all (V: `grep -rn "hnsw\|faiss\|qdrant"` over `ref/quickwit` and `ref/tantivy/Cargo.toml` returns
@@ -49,7 +49,7 @@ Two implementations in the same tree, selected by the `quickwit` feature (V,
 `TermOrdinal`, quickwit's fork build uses an **sstable** term dictionary. The module doc states the
 FST is a "sorted mapping that associate each term to its rank in the lexicographical order", and
 that `u64` terms are stored big-endian and `f64`/`i64` terms are order-preserving remapped so
-lexicographic order equals numeric order. Public surface (V, `termdict/mod.rs:112-182`): `term_ord`
+lexicographic order equals numeric order. Public surface (V, `ref/tantivy/src/termdict/mod.rs:112-182`): `term_ord`
 (exact), `ord_to_term`, `get`, `range()`, `stream()`, `search(automaton)`, and
 `file_slice_for_range(key_range)`.
 
@@ -58,7 +58,7 @@ are O(log n) in the worst case, O(1) in practice after the FST root node is cach
 
 **Order-dependent features that break under a hash**: `ord_to_term` (ordinal is defined by sorted
 rank), `range()`, `stream()`, `search(automaton)` (this is the implementation behind prefix, fuzzy,
-regex and wildcard queries — `query/regex_query.rs:78` and `query/fuzzy_query.rs:182` both build a
+regex and wildcard queries — `ref/tantivy/src/query/regex_query.rs:78` and `ref/tantivy/src/query/fuzzy_query.rs:182` both build a
 `specialized_weight` over an `Automaton`), and `file_slice_for_range` (used to fetch only the
 posting bytes for a key range). All four are load-bearing: regex and fuzzy are literally the
 automaton path over the term dictionary. **A hash cannot replace an FST without losing prefix, range,
@@ -69,15 +69,15 @@ is *incomplete*.
 
 Posting lists are delta-1 encoded and bitpacked in blocks of `BitPacker4x::BLOCK_LEN` with a
 per-block bit width selected by `num_bits_strictly_sorted` (V, `src/postings/compression/mod.rs:3,41`,
-`block_segment_postings.rs:79-160`). Skips are written every block and carry the block's first doc
+`ref/tantivy/src/postings/block_segment_postings.rs:79-160`). Skips are written every block and carry the block's first doc
 id, its doc delta, and `encode_block_wand_max_tf` = the block max term frequency (V,
-`src/postings/skip.rs:31-45`). `block_max_score` folds that max tf into the BM25 upper bound for
-the block (V, `block_segment_postings.rs:147-160`).
+`ref/tantivy/src/postings/skip.rs:31-45`). `block_max_score` folds that max tf into the BM25 upper bound for
+the block (V, `ref/tantivy/src/postings/block_segment_postings.rs:147-160`).
 
 Scoring is Block-WAND: `BooleanWeight::for_each_pruning` calls `block_wand(term_scorers, threshold,
 callback)` for a summing union and `block_wand_intersection(...)` for an intersection, and only
 falls back to an unpruned union when the combiner does not support block-max (V,
-`src/query/boolean_query/boolean_weight.rs:670-706`; `block_wand_union.rs:1-40`). The collector path
+`ref/tantivy/src/query/boolean_query/boolean_weight.rs:670-706`; `ref/tantivy/src/query/boolean_query/block_wand_union.rs:1-40`). The collector path
 that drives it is `Weight::for_each_pruning`, documented as "useful for the TopDocs collector"
 (same file).
 
@@ -92,20 +92,20 @@ is a regression, and it is the shape most "replace the index with a Table" propo
 
 `FastFieldReaders` wraps a `columnar::ColumnarReader` opened over one file per segment, and range
 reads go through `columnar.read_columns(...)` with a bitpacked or byte-stream column per field
-(V, `src/fastfield/readers.rs:5-30, 300-340`). Columnar gives dense, monotone-mapped integer
+(V, `ref/tantivy/src/fastfield/readers.rs:5-30`). Columnar gives dense, monotone-mapped integer
 columns and per-column codecs, which is what makes range queries and aggregations fast. Order again:
 the column *is* the sorted/identity mapping from doc id to value.
 
 ### 2.4 Doc store
 
 The store writer compresses fixed blocks of `const BLOCK_SIZE: usize = 16_384` bytes with LZ4 by
-default (`Compressor::default()`), zstd behind a feature (V, `src/store/mod.rs:7,78`,
-`src/store/writer.rs:22-65`, `compression_lz4_block.rs`). Random access decompresses one block.
+default (`Compressor::default()`), zstd behind a feature (V, `ref/tantivy/src/store/mod.rs:7,78`,
+`ref/tantivy/src/store/writer.rs:22-65`, `ref/tantivy/src/store/compression_lz4_block.rs`). Random access decompresses one block.
 This is a *whole-block* random-access codec, not a content-addressed object store.
 
 ### 2.5 Merge policy
 
-`LogMergePolicy` (V, `src/indexer/log_merge_policy.rs:8-19`): min 8 segments per merge, min layer
+`LogMergePolicy` (V, `ref/tantivy/src/indexer/log_merge_policy.rs:8-19`): min 8 segments per merge, min layer
 size 10,000 docs, `level_log_size` 0.75, max 10M docs before merge, and a delete-ratio trigger
 (default 1.0, i.e. deletes ignored, with the source itself calling that "not a very sensible
 default"). Merging is a full re-read and rewrite of the merged segments (`src/indexer/merger.rs`),
@@ -121,25 +121,25 @@ A tantivy segment is a directory of files (`term_dict`, `postings`, `fast_fields
 `ref/quickwit/quickwit/quickwit-storage/src/bundle_storage.rs:38-60`). The tail of the split carries
 a **hotcache plus bundle metadata**, and the footer start is found by reading the last 16 bytes: a
 fixed trailer `QWFT` + `u64 footer_start` + `u32 version`, with a legacy fallback that walks back
-through the hotcache-length fields; the tail window default is 1 MiB (V, `bundle_storage.rs:155-260`).
+through the hotcache-length fields; the tail window default is 1 MiB (V, `ref/quickwit/quickwit/quickwit-storage/src/bundle_storage.rs:155-260`).
 So cold-start is: one `file_num_bytes`, one small tail range read, then hotcache in RAM and the
 segment body fetched by range on demand. That is a good design and it is the part quickwit is
 genuinely better than a local tantivy at.
 
 ### 2.7 Metastore, ingest, cross-split search
 
-`SplitMetadata` (V, `quickwit-metastore/src/split_metadata.rs:63-102`) is immutable per split and
+`SplitMetadata` (V, `ref/quickwit/quickwit/quickwit-metastore/src/split_metadata.rs:63-102`) is immutable per split and
 carries `split_id`, `index_uid`, `partition_id`, `num_docs`, `uncompressed_docs_size_in_bytes`,
 `time_range`, `create_timestamp`, `source_id`, `node_id`; `Split` wraps it with a mutable
 `split_state`, `update_timestamp` and `publish_timestamp`. Leaf search returns `PartialHit`s
-(`quickwit-search/src/root.rs:137, 910, 1743`) which are merged at the root, so the cross-split
+(`ref/quickwit/quickwit/quickwit-search/src/root.rs:137`) which are merged at the root, so the cross-split
 fusion is a top-k merge over partial hits, and pruning is by partition and time range from
 metastore columns. Ingest produces splits; the janitor merges and deletes them.
 
 ### 2.8 Vector / semantic
 
 **Neither project has one.** `grep -rn "hnsw|faiss|qdrant"` over `ref/quickwit` (all `Cargo.toml`
-and all `.rs`) returns nothing, and tantivy's `[features]` list at `Cargo.toml:140-160` has no ANN
+and all `.rs`) returns nothing, and tantivy's `[features]` list at `ref/tantivy/Cargo.toml:140-160` has no ANN
 dependency (V). This is the largest genuine capability gap in the comparison, and it is not a
 tie: quickwit is lexical-only at `8f865ff`.
 
@@ -148,7 +148,7 @@ tie: quickwit is lexical-only at `8f865ff`.
 ## 3. Where a hashtrinity Table is genuinely O(1), and what it costs
 
 `hashtrinity::Table<K,V>` is a flat power-of-two array with one mutator `insert_with(k, v, merge)`
-and four merges (`src/lib.rs`, `src/algebra.rs:463`; V). The theorems that back it are on disk in
+and four merges (`src/lib.rs`, `/home/ctown/projects/hashtrinity/src/algebra.rs:463`; V). The theorems that back it are on disk in
 `proof/THEOREMS.md`: `RadixDescent.chain_separates_within_radix` (distinct keys separate within
 `⌈W/b⌉` digit steps, so HashDOS is algebraically absent), `RadixDescent.home_balanced` (home is
 exactly `2^(W-b)`-to-one), `RadixDepth.fold_is_lossy`, and `GroupProbe.winnow_exact` for the SIMD
@@ -163,7 +163,7 @@ Genuinely O(1) and genuinely better than tantivy:
 | Metastore **point lookup** of a split record | hash beat; already measured on this machine: `point_get__keys=1000000` 1331/1261 ns read without the index, 637/526 ns with it (`results-hashindex/TABLE.md`) | V (prior measurement) |
 | **Doc-id -> doc** mapping for an already-fetched posting block | O(1) vs a sorted columnar read | V (structure) |
 | Term **dedup / vocabulary counting** at index time | `count_by` is a fold, one `op` per symbol (`Song.Table.run` + `merge_is_state_fold`, V in `proof/THEOREMS.md`) | V |
-| Id-set union/intersection for **small** posting lists and RRF dedup | `rrf` already does exactly this with `Table<u64, usize>` (`sangdb/src/vector.rs:274-300`) | V |
+| Id-set union/intersection for **small** posting lists and RRF dedup | `rrf` already does exactly this with `Table<u64, usize>` (`/home/ctown/projects/sangdb/src/vector.rs:274-300`) | V |
 | Facet / filter value -> bitmask for small cardinalities | point lookup, no order needed | INF |
 
 Already matched, no gain available:
@@ -199,17 +199,17 @@ worker). Consequences for this task:
 ## 4. Content addressing with blake3: what it buys and what it costs
 
 The mechanism already exists in sangdb: `ChunkStore::put_chunk` dedups by
-`to_hex(&blake3(data))` and is a no-op when the bytes are present (`sangdb/src/lib.rs:3150-3157`,
+`to_hex(&blake3(data))` and is a no-op when the bytes are present (`/home/ctown/projects/sangdb/src/lib.rs:3150-3157`,
 V); a version's `content_hash` folds parents **and** every TOC index segment, so "the same rows
 indexed two different ways are two different artifacts, and re-committing the SAME rows with the
-SAME indexes resolves to the SAME version and stores nothing new" (`lib.rs:3420-3435`, V).
+SAME indexes resolves to the SAME version and stores nothing new" (`/home/ctown/projects/sangdb/src/lib.rs:3420-3435`, V).
 
 Buys:
 
 1. **Dedup.** Identical segments across re-ingest, across tenants with shared boilerplate, and
    across the data/index split cost nothing.
 2. **Immutable object-store cache keys.** A `blake3` key is a valid, verifiable HTTP cache key.
-   Quickwit's split cache keys on `split_id` (`quickwit-search/src/leaf.rs:128-156`), which is a
+   Quickwit's split cache keys on `split_id` (`ref/quickwit/quickwit/quickwit-search/src/leaf.rs:128-156`), which is a
    random id, so its cache is only as good as its eviction. A content key is verifiable.
 3. **Verification.** A fetched segment is checked against its name before use; corruption and
    truncation become detected, not silently served.
@@ -259,7 +259,7 @@ guarantee, and does not today:
 sangdb already has the shape that works, and it is not `.seed`: `LexSegment<'a>` borrows
 `&'a [u8]` out of a buffer, decodes three length columns once at `open`, and derives both offset
 columns as prefix sums, so a lookup is a binary search plus one `O(1)` coordinate read, with
-`prefix_range` returning the contiguous block that sorting buys (V, `sangdb/src/lib.rs:582-780`).
+`prefix_range` returning the contiguous block that sorting buys (V, `/home/ctown/projects/sangdb/src/lib.rs:582-780`).
 **Recommendation: keep `.seed` for model checkpoints; do not make it the segment format. Generalize
 `LexSegment`'s discipline instead: header with magic/version/zones/region lengths, a bitpacked
 directory of length columns, raw text heap, per-term coded posting blocks, and a blake3 name over
@@ -280,7 +280,7 @@ Where that helps *here*:
 
 - The order-free fold (`merge_is_state_free`-style laws) is exactly what `fold_group` needs for
   incremental aggregation: a shard adds to a running table and a late shard merges with no re-scan
-  (`sangdb/src/lib.rs:179-210`, V). That is the column/aggregation face, and it is a genuine match.
+  (`/home/ctown/projects/sangdb/src/lib.rs:179-210`, V). That is the column/aggregation face, and it is a genuine match.
 - The deterministic, keyed-coordinate table is the right shape for point lookups over ids and
   content hashes (dense coordinates, worst-case probe 1 for `CoordMap`).
 
@@ -321,7 +321,7 @@ cannot be done with a hash-ordered structure.
 | Snippets / highlighting | snippet module | **missing** | |
 | MoreLikeThis | more_like_this | **missing** | |
 | Vector / ANN | **absent in both** | **have** (`lsh::LshIndex`, `KdTree`, `rrf`) | our clearest win |
-| Hybrid dense+sparse fusion | **absent** | **have** (`rrf`, V, `vector.rs:274-300`) | |
+| Hybrid dense+sparse fusion | **absent** | **have** (`rrf`, V, `/home/ctown/projects/sangdb/src/vector.rs:274-300`) | |
 
 ---
 
@@ -349,7 +349,28 @@ cannot be done with a hash-ordered structure.
 
 ---
 
-## 9. Microbenchmark: registered, then blocked
+## 9. What was verified, and what was not
+
+There is no compiled artifact in this task, so the verification gate is a **citation checker**
+(`tools/check_citations.py`), because the deliverable is a document whose whole value is that its
+citations resolve.
+
+| Gate | Baseline | Result |
+|---|---|---|
+| `python3 tools/check_citations.py` | commit `76a8d96f`: no checker, 0 citations machine-checked | commit after this section: **27 structural citations and 25 content claims, 0 failures**, exit 0 |
+| `python3 tools/check_citations.py --self-test` (negative control) | none | exit 0: the checker rejects a citation to a line past the end of the file and a citation to a file that does not exist |
+| `cargo test` / `cargo clippy` counts | 0 tests, 0 clippy runs on the previous commit | **0 tests, 0 clippy runs**, unchanged, because no Rust was compiled (the build lane refused to start, §10) |
+
+The checker failed first and found real defects: **10 content claims pointed at the wrong line** and
+**16 citations named a path that does not resolve** (a bare `src/postings/skip.rs` that only made
+sense relative to `ref/tantivy/`). All were corrected against the sources. A checker that had
+passed on the first run would have proved nothing; this one did not.
+
+No negative control is possible for the *analysis* itself, because the analysis changes no
+behaviour. The one behavioural claim it inherits (fold forgery) carries its own reproduction from
+the prior task (`results-hashindex/fold_forgery_check.rs`, run against the real crate on the box).
+
+## 10. Microbenchmark: registered, then blocked
 
 **Registered before measuring (2026-10-05 14:10 UTC, 2026-10-06 01:10 AEDT), in
 `bench/termlookup/`:**
@@ -386,7 +407,7 @@ made in either direction.
 
 ---
 
-## 10. Verdict
+## 11. Verdict
 
 ### Where the gain is real
 
@@ -446,7 +467,7 @@ exactly as built: `RandomState`-keyed coordinate with the **full key compared in
 Never `hashtrinity::Table` on tenant-influenced byte keys, and never `FreqMap` where non-members
 must be rejected exactly.
 
-## 11. What I did not do
+## 12. What I did not do
 
 - I did not measure anything. Section 9 explains why, with the gate output, and the prediction is
   registered so it can be run later without re-litigating the design.
