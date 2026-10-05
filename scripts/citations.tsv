@@ -1,0 +1,72 @@
+# Citation manifest for RESULT.md (integrations-scope).
+#
+# One row per file or file:line that RESULT.md points a reader at. Columns:
+#
+#   repo<TAB>path<TAB>line<TAB>claim
+#
+# repo is a key of the ROOTS table below. A repo may carry a branch as
+# repo@branch, in which case the citation is resolved as a git object
+# (git cat-file) against that checkout instead of as a working-tree file.
+#
+# scripts/check-citations.sh verifies every row and then verifies the reverse
+# direction: that RESULT.md names no source path outside this manifest.
+#
+# repo	repo-local path	line	claim
+agentos	crates/vfs/src/engine/metadata.rs	0	the 15-method POSIX-shaped MetadataStore trait
+agentos	crates/vfs/src/engine/block.rs	0	the 6-method BlockStore and the ObjectBackend trait
+agentos	crates/vfs/src/engine/types.rs	0	BlockKey::from_content is blake3, DEFAULT_CHUNK_SIZE is 4 MiB
+agentos	crates/vfs-store/src/lib.rs	0	the four backend exports: FileBlockStore, SqliteMetadataStore, S3BlockStore, S3ObjectBackend
+agentos	crates/vfs-store/src/local/sqlite_metadata_store.rs	0	four STRICT tables (inodes, dentries, chunks, block_refs, snapshots) and the migration ladder
+agentos	crates/vfs-store/src/s3/block_store.rs	0	the S3 block key is the prefix plus the raw BlockKey
+agentos	crates/vfs/tests/conformance.rs	0	33 async tests: sparse pwrite, punch hole, zero_range, dedup and gc, snapshot and fork CoW, rename rules, cache races
+agentos	crates/vfs-store/tests/local.rs	0	16 tests: reopen, strict-type and schema-version rejection, atomic write batches, stale block cleanup
+agentos	README.md	0	the immutable .aospkg package and the content-addressed digest cache
+agents	packages/pi/src/storage.ts	0	three STRICT tables, PiDatabase = Pick<RawAccess, "execute">, INSERT OR IGNORE, ON CONFLICT DO UPDATE, ORDER BY seq
+agents	sandbox-agent/server/packages/sandbox-agent/src/router.rs	0	the /v1/fs routes: entries, file get and put, entry delete, mkdir, move, stat
+agents	sandbox-agent/docs/content/docs/file-system.mdx	0	absolute paths as-is, relative from the server working directory, escape rejection
+agents	sandbox-agent/examples/persist-sqlite/src/persist.ts	0	the SessionPersistDriver template: get, list with an offset cursor, ON CONFLICT DO UPDATE
+agents	sandbox-agent/sdks/persist-sqlite/src/index.ts	0	the deprecated stub that throws
+agents	sandbox-agent/server/packages/sandbox-agent/tests/opencode-compat/session.test.ts	0	the session lifecycle the persist drivers must satisfy
+agents	README.md	0	the two projects in the repo and their docs
+artifact-fs	internal/meta/sqlite.go	0	modernc.org/sqlite, journal_mode=WAL, busy_timeout(5000), foreign_keys(ON), migrations in a transaction
+artifact-fs	internal/snapshot/store.go	0	base_nodes keyed (generation, path), the two indexes, PublishGeneration inside a BeginTx
+artifact-fs	internal/overlay/store.go	0	overlay_entries schema, WriteFile with f.WriteAt at an offset, Truncate, SetMtime
+artifact-fs	internal/fusefs/ops.go	0	Engine Write, Truncate, Symlink, Rmdir, SetMode, SetMtime, renameDirectory
+artifact-fs	README.md	0	the Git-backed FUSE daemon and lazy hydration
+arcbox	virt/arcbox-virtio-blk/README.md	0	DISCARD punches holes, WRITE_ZEROES is mandatory, the generic and macOS HV worker paths
+arcbox	virt/arcbox-fs/README.md	0	VirtIOFS sharing mapped to host filesystem operations, negative cache, passthrough
+arcbox	engine/arcbox-engine/src/persistence.rs	0	machine config as config.toml files under a base directory
+arcbox	README.md	0	macOS-only container and VM runtime with its own VMM
+spin	crates/factor-key-value/src/host.rs	0	the Store trait: get, set, delete, exists, get_keys, get_many, set_many, delete_many, increment, CAS
+spin	crates/factor-key-value/src/lib.rs	0	the StoreManager, the per-component allow-list, and which wasi keyvalue worlds are linked
+spin	crates/key-value-spin/src/store.rs	0	the default backend is a local SQLite database file through rusqlite
+spin	crates/factor-key-value/tests/factor_test.rs	0	3 tests covering store selection and permissions only, not store semantics
+spin	wit/world.wit	0	the platform world imports spin:key-value, wasi:keyvalue, spin:sqlite, variables, redis, mysql, postgres, mqtt
+spin	wit/deps/keyvalue-2024-10-17/batch.wit	0	a batch operation does not guarantee atomicity and needs only read-your-writes
+spin	wit/deps/keyvalue-2024-10-17/atomic.wit	0	increment and the CAS handle that must carry the latest version
+spin	tests/conformance-tests/src/lib.rs	0	the guest conformance runner that needs a built spin binary
+agentvfs	crates/agentvfs/src/lib.rs	0	the Resource trait, Metadata, DirEntry, Caps, and Workspace snapshot and restore
+agentvfs	crates/agentvfs/src/resources/sangdb_resource.rs	0	sangdb_store::Store with get, put, delete, list(prefix) and id, plus InMemoryStore
+agentvfs	crates/agentvfs/src/resources/sangdb_core_resource.rs	0	chunk_store::ChunkStore with get, idempotent put, has, optional list and id, plus InMemoryChunkStore
+agentvfs	README.md	0	the sangdb feature is a prototype over an agentvfs-defined trait with no production adapter
+agentvfs	tests/run.sh	0	unit runs Rust unit tests and black-box CLI regressions
+lorelake	README.md	0	SHA-256 keyed, written before the state is marked complete, resumable, default endpoint and bucket
+sangstore	docs-internal/engine/sangstore/README.md	0	what SangStore is and that it is not sangdb
+sangstore	docs-internal/engine/sangstore/architecture.md	0	the commit gate, snapshots, garbage collection, and the object-storage log
+sangstore	docs-internal/engine/sangstore/testing.md	0	the 54-test contract suite, the store tests, udb-bench and udb-chaos, and the s3 conditional probe
+sangstore	engine/packages/universaldb/src/driver/sangstore/store.rs	1044	Store::commit under the async commit gate
+sangstore	engine/packages/universaldb/src/driver/sangstore/store.rs	751	CommitView::clear_range
+sangstore	engine/packages/universaldb/src/driver/sangstore/store.rs	883	Store::snapshot
+sangstore	engine/packages/universaldb/src/driver/sangstore/store.rs	898	Store::get at a version
+sangstore	engine/packages/universaldb/src/driver/sangstore/store.rs	903	Store::get_latest
+sangstore	engine/packages/universaldb/src/driver/sangstore/store.rs	914	Store::scan
+sangstore	engine/packages/universaldb/src/driver/sangstore/store.rs	1044	Store::commit
+sangstore	objlog/src/store.rs	0	the ObjectStore trait: put_if_absent, put, get, ordered list, delete
+sangstore	objlog/src/bin/objlog-bench.rs	0	commit latency, shipping lag, segment size and request cost per backend and mode
+rivet	rivetkit-typescript/packages/rivetkit/src/db/drizzle.ts	0	rivetkit db is Drizzle's sqlite-proxy dialect
+rivet	engine/packages/config/src/lib.rs	0	config.sqlite() is the engine's SQLite actor database configurationrivet	.orchestration/s3_conditional_probe.py	0	the pre-flight probe for create-if-absent, one winner per slot, range reads and multipart conditional completion
+sangstore@sang/udbbench	engine/packages/udb-bench/scripts/run-cells-sang.sh	0	the benchmark cell runner for the udb-bench suite
+sangstore@sang/udbbench	engine/packages/udb-bench/src/workloads/kv.rs	0	the point_get, range_scan and small_txn cells
+sangstore@sang/faultchaos	engine/packages/udb-chaos/src/toxic_proxy.rs	0	the fault proxy
+sangstore@sang/faultchaos	engine/packages/udb-chaos/src/bin/udb_chaos_crash.rs	0	the SIGKILL suite
+rivet	.orchestration/s3_conditional_probe.py	0	the pre-flight probe for create-if-absent, one winner per slot, range reads and multipart conditional completion

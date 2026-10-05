@@ -100,7 +100,7 @@ addressing.
 |---|---|---|
 | point read | `Store::get(key, version)`, `get_latest(key)` | `store.rs:898,903` |
 | ordered scan | `Store::scan(begin, end, ...)`, `first_greater_or_equal`, `first_greater_than`, `last_less_than`, `last_less_or_equal` | `store.rs:914-1024` |
-| multi-key transaction | `Store::commit(\|CommitView\|)` under one async commit gate, version allocated to publication, shared conflict check, one log record per commit | `store.rs:1044`, `docs-internal/.../architecture.md` |
+| multi-key transaction | `Store::commit(\|CommitView\|)` under one async commit gate, version allocated to publication, shared conflict check, one log record per commit | `store.rs:1044`, `docs-internal/engine/sangstore/architecture.md` |
 | range delete (recursive unlink of a subtree) | `CommitView::clear_range(begin, end)` | `store.rs:751` |
 | snapshot | `Store::snapshot()` pins a version under the state read guard; GC keeps every version a live snapshot can reach | `store.rs:883`, architecture.md |
 | branching / fork | read a snapshot, write new keys; nothing in the store forbids it | architecture.md |
@@ -504,9 +504,45 @@ set** and say so in the roadmap so nobody re-litigates it.
 | agentvfs tests | `tests/run.sh unit` in the local checkout | Rust unit tests plus black-box CLI regressions; a new `Resource` gets black-box coverage for free |
 | sandbox-agent tests | `ref/agents/sandbox-agent/server/packages/sandbox-agent/tests/opencode-compat/` | the session lifecycle the persist drivers must satisfy |
 
+## Evidence: every source citation is machine-checked
+
+`scripts/citations.tsv` lists every file RESULT.md points a reader at, with the exact line
+where a claim was read. `scripts/check-citations.sh` verifies each row exists in the checkout
+it names (a working tree, or a git object on a branch that is not checked out here, resolved
+with `git cat-file`), verifies a cited line is in range and is not blank, and then checks the
+reverse direction: that RESULT.md names no source path the manifest does not cover. A report
+that quietly cites a file nobody checked is worse than one that cites nothing, so that
+reverse check is the point.
+
+Method, as in `docs-internal/engine/sangstore/testing.md`: the baseline is one run of the
+checker against the pristine trees, and each negative control is one run after a single
+deliberate break, with the tree restored between runs. Single runs, not repeats.
+
+| Run | State | Citations checked | Failed | Exit |
+|---|---|---|---|---|
+| baseline | pristine | 58 | 0 | 0 |
+| negative control 1 | `ref/agentos/crates/vfs/src/engine/block.rs` moved aside | 57 | 1 | 1 |
+| negative control 2 | the metadata.rs row's line set to 99999 | 57 | 1 | 1 |
+| restore | pristine again | 58 | 0 | 0 |
+
+Both negative controls name the failure rather than merely returning non-zero:
+
+```
+FAIL agentos/crates/vfs/src/engine/block.rs does not exist (cited as: the 6-method BlockStore and the ObjectBackend trait)
+FAIL agentos/crates/vfs/src/engine/metadata.rs:99999 is out of range (file has 48 lines)
+```
+
+The checked count drops from 58 to 57 in a failing run because a failing row is not counted
+as checked. That is a property of the harness, not of the report, and it is stated here so
+the number is read correctly.
+
+What this does not do: it proves the cited files exist at the pinned commits and that the
+named lines are in range. It cannot prove a claim is true, only that it points at something.
+The claims were read by hand; the checker keeps the pointers honest.
+
 ## What I did not do, and what surprised me
 
-- **No measurements.** This task asks for scope, not numbers, so nothing here carries a
+- **No performance measurements.** This task asks for scope, not numbers, so nothing here carries a
   benchmark figure and no prediction was registered. Per `COMMON-LOCAL.md` a number without a
   baseline is not a report, so I report none rather than an unbased one. Every "cheapest",
   "closest fit" and "natural" above is a judgement about lines of adapter code, not a measured
