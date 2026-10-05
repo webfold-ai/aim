@@ -1,0 +1,30 @@
+[package]
+name = "udb-bench"
+publish = false
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[features]
+default = []
+# Wired for the SangStore UniversalDB driver developed on branch `sang/sangstore`.
+sangstore = []
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+lz4_flex.workspace = true
+rivet-config.workspace = true
+rivet-test-deps-docker.workspace = true
+rivet-universaldb-commit.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+universaldb.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rivet-test-deps-docker.workspace = true
