@@ -1,0 +1,26 @@
+[package]
+name = "sangdb-bench-s3chaos"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "S3-compatible chaos workload lifted from antithesishq/S3-Compatible-Workload — PUT / MULTIPART / GET / DELETE linearizability check against rustfs"
+
+# STANDALONE COPY (Rivet fork task s3, 2026-10-04): the upstream Cargo.toml inherited
+# version/edition/license from the sangdb-bench workspace. This copy lives outside that
+# workspace, so the fields are spelled out. Nothing else about the workload was changed;
+# the only source change is the endpoint/credential env override in s3_helpers.rs.
+
+[dependencies]
+# Same as upstream antithesishq/S3-Compatible-Workload/workload/Cargo.toml
+aws-config = "1"
+aws-sdk-s3 = "1"
+tokio = { version = "1", features = ["full"] }
+bytes = "1"
+rand = "0.8"
+anyhow = "1"
+rand_chacha = "0.9"
+
+[[bin]]
+name = "puts-gets-deletes"
+path = "src/bin/puts_gets_deletes.rs"

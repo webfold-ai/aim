@@ -1,0 +1,13 @@
+[package]
+name = "bedrock-http"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "TEST STUB (Rivet fork task s3) — minimal stand-in for the private Ptyktos/bedrock-http crate so sangdb-core's S3 face handlers can be mounted and driven by a real HTTP client."
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal"] }
+
+[lib]
+path = "src/lib.rs"

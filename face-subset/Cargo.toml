@@ -1,0 +1,27 @@
+[package]
+name = "sangdb-face-subset"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Rivet fork task s3 — the sangdb S3 face (lorelake) lifted verbatim, mounted on a stub HTTP framework so the real aws-sdk-s3 harness can drive it"
+
+[dependencies]
+hashtrinity = { path = "/root/rivet-s3/hashtrinity", default-features = false, features = ["codec", "validate", "hex", "base64", "rustls-provider", "syncfold", "error", "derive"] }
+bedrock-http = { path = "bedrock-http" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal", "sync"] }
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = []
+runtime-tokio = []
+# Rivet fork task s3, RESULT.md section 17: removes Versioned's single-writer `serialize` lock so
+# the throughput plateau attributed to it in section 16 can be tested by intervention. Known to
+# reintroduce lost updates -- it is an experiment, not a configuration.
+no-writer-serialize = []
+
+[[bin]]
+name = "sangdb-s3-server"
+path = "src/bin/sangdb_s3_server.rs"
