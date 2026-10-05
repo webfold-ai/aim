@@ -1,6 +1,6 @@
-# Harness — merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency
+# Harness — Read-only contract extraction for the autonoma-gui (Rakazo) backend surface: produce TSV contract files (procedures, auth, prisma models) and a report for the unified Rust opsfold platform, plus an oRPC wire-protocol feasibility analysis.
 
-repo: /home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge · phase: Planning
+repo: /home/ctown/orca/workspaces/projects/ufp-autonoma · phase: Planning
 
 status: **FRESH**
 
