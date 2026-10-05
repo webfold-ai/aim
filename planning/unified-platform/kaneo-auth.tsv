@@ -1,0 +1,50 @@
+web_client_call	better_auth_endpoint	auth_kind	server_evidence	ui_file_line
+authClient.admin.banUser	POST /api/auth/admin/ban-user	admin	NEEDS VERIFICATION (adminClient plugin)	apps/web/src/fetchers/admin/toggle-admin-user-status.ts:9
+authClient.admin.hasPermission	GET /api/auth/admin/has-permission	admin	NEEDS VERIFICATION (adminClient plugin)	apps/web/src/fetchers/admin/get-admin-access.ts:4
+authClient.admin.removeUser	POST /api/auth/admin/remove-user	admin	NEEDS VERIFICATION (adminClient plugin)	apps/web/src/fetchers/admin/delete-admin-user.ts:4
+authClient.admin.unbanUser	POST /api/auth/admin/unban-user	admin	NEEDS VERIFICATION (adminClient plugin)	apps/web/src/fetchers/admin/toggle-admin-user-status.ts:13
+authClient.admin.updateUser	POST /api/auth/admin/update-user	admin	NEEDS VERIFICATION (adminClient plugin)	apps/web/src/fetchers/admin/update-admin-user.ts:10
+authClient.apiKey.create	POST /api/auth/api-key/create	session	apps/api/src/auth.ts:608	apps/web/src/hooks/mutations/api-key/use-create-api-key.ts:13
+authClient.apiKey.delete	POST /api/auth/api-key/delete	session	apps/api/src/auth.ts:608	apps/web/src/hooks/mutations/api-key/use-delete-api-key.ts:9
+authClient.apiKey.list	GET /api/auth/api-key/list	session	apps/api/src/auth.ts:608	apps/web/src/hooks/queries/use-get-api-keys.ts:8
+authClient.changePassword	POST /api/auth/change-password	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/hooks/mutations/use-change-password.ts:15
+authClient.deleteUser	POST /api/auth/delete-user	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/hooks/mutations/use-delete-account.ts:9
+authClient.device	NEEDS VERIFICATION:device	session	NEEDS VERIFICATION	apps/web/src/routes/device/approve.tsx:99
+authClient.device.approve	POST /api/auth/device/approve	session (admin consent)	apps/api/src/auth.ts:617	apps/web/src/routes/device/approve.tsx:100
+authClient.device.deny	POST /api/auth/device/deny	session	apps/api/src/auth.ts:617	apps/web/src/routes/device/approve.tsx:122
+authClient.emailOtp.sendVerificationOtp	POST /api/auth/email-otp/send-verification-otp	session	apps/api/src/auth.ts:336	apps/web/src/components/auth/otp-sign-in-form.tsx:55
+authClient.getLastUsedLoginMethod	GET /api/auth/last-used-login-method	session	NEEDS VERIFICATION (lastLoginMethod plugin)	apps/web/src/routes/auth/sign-in.tsx:58
+authClient.getSession	GET /api/auth/get-session	session-cookie lookup	apps/api/src/index.ts:411 (kaneo openapi wrapper) + apps/api/src/auth.ts:216 betterAuth	apps/web/src/hooks/use-workspace-creation-access.ts:54
+authClient.linkSocial	POST /api/auth/link-social	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/components/project/github-integration-settings.tsx:71
+authClient.listAccounts	GET /api/auth/list-accounts	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/hooks/queries/use-list-accounts.ts:13
+authClient.organization.acceptInvitation	NEEDS VERIFICATION:organization.acceptInvitation	session	NEEDS VERIFICATION	apps/web/src/hooks/mutations/workspace-user/use-accept-invitation.ts:11
+authClient.organization.cancelInvitation	NEEDS VERIFICATION:organization.cancelInvitation	session	NEEDS VERIFICATION	apps/web/src/hooks/mutations/workspace-user/use-cancel-invitation.ts:13
+authClient.organization.create	NEEDS VERIFICATION:organization.create	session	NEEDS VERIFICATION	apps/web/src/fetchers/workspace/create-workspace.ts:32
+authClient.organization.createRole	NEEDS VERIFICATION:organization.createRole	session	NEEDS VERIFICATION	apps/web/src/hooks/mutations/workspace/use-create-workspace-role.ts:18
+authClient.organization.delete	NEEDS VERIFICATION:organization.delete	session	NEEDS VERIFICATION	apps/web/src/fetchers/workspace/delete-workspace.ts:8
+authClient.organization.deleteRole	NEEDS VERIFICATION:organization.deleteRole	session	NEEDS VERIFICATION	apps/web/src/hooks/mutations/workspace/use-delete-workspace-role.ts:16
+authClient.organization.getFullOrganization	NEEDS VERIFICATION:organization.getFullOrganization	session	NEEDS VERIFICATION	apps/web/src/hooks/queries/workspace/use-get-full-workspace.ts:19
+authClient.organization.getInvitation	NEEDS VERIFICATION:organization.getInvitation	session	NEEDS VERIFICATION	apps/web/src/hooks/queries/workspace-users/use-get-invitation.ts:13
+authClient.organization.hasPermission	NEEDS VERIFICATION:organization.hasPermission	session	NEEDS VERIFICATION	apps/web/src/hooks/queries/workspace/use-workspaces-with-permission.ts:33
+authClient.organization.inviteMember	NEEDS VERIFICATION:organization.inviteMember	session	NEEDS VERIFICATION	apps/web/src/fetchers/workspace-user/invite-workspace-member.ts:14
+authClient.organization.list	NEEDS VERIFICATION:organization.list	session	NEEDS VERIFICATION	apps/web/src/fetchers/workspace/create-workspace.ts:23
+authClient.organization.listInvitations	NEEDS VERIFICATION:organization.listInvitations	session	NEEDS VERIFICATION	apps/web/src/hooks/queries/workspace-users/use-get-workspace-invites.ts:12
+authClient.organization.listMembers	NEEDS VERIFICATION:organization.listMembers	session	NEEDS VERIFICATION	apps/web/src/fetchers/workspace-user/get-active-workspace-users.ts:10
+authClient.organization.listRoles	NEEDS VERIFICATION:organization.listRoles	session	NEEDS VERIFICATION	apps/web/src/hooks/queries/workspace/use-workspace-roles.ts:37
+authClient.organization.listUserInvitations	NEEDS VERIFICATION:organization.listUserInvitations	session	NEEDS VERIFICATION	apps/web/src/hooks/queries/workspace-users/use-get-user-invitations.ts:9
+authClient.organization.rejectInvitation	NEEDS VERIFICATION:organization.rejectInvitation	session	NEEDS VERIFICATION	apps/web/src/hooks/mutations/workspace-user/use-reject-invitation.ts:11
+authClient.organization.removeMember	NEEDS VERIFICATION:organization.removeMember	session	NEEDS VERIFICATION	apps/web/src/fetchers/workspace-user/delete-workspace-user.ts:12
+authClient.organization.setActive	NEEDS VERIFICATION:organization.setActive	session	NEEDS VERIFICATION	apps/web/src/components/onboarding/onboarding-flow.tsx:98
+authClient.organization.update	NEEDS VERIFICATION:organization.update	session	NEEDS VERIFICATION	apps/web/src/fetchers/workspace/update-workspace.ts:20
+authClient.organization.updateMemberRole	NEEDS VERIFICATION:organization.updateMemberRole	session	NEEDS VERIFICATION	apps/web/src/hooks/mutations/workspace/use-transfer-workspace-ownership.ts:29
+authClient.organization.updateRole	NEEDS VERIFICATION:organization.updateRole	session	NEEDS VERIFICATION	apps/web/src/hooks/mutations/workspace/use-update-workspace-role.ts:18
+authClient.requestPasswordReset	POST /api/auth/request-password-reset	anonymous	NEEDS VERIFICATION (better-auth library route)	apps/web/src/routes/auth/forgot-password.tsx:39
+authClient.resetPassword	POST /api/auth/reset-password	anonymous	NEEDS VERIFICATION (better-auth library route)	apps/web/src/routes/auth/reset-password.tsx:45
+authClient.signIn.anonymous	POST /api/auth/sign-in/anonymous	session	apps/api/src/auth.ts:310	apps/web/src/routes/auth/sign-in.tsx:251
+authClient.signIn.email	POST /api/auth/sign-in/email	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/components/auth/sign-in-form.tsx:56
+authClient.signIn.emailOtp	POST /api/auth/sign-in/email-otp	session	apps/api/src/auth.ts:336	apps/web/src/routes/auth/verify-otp.tsx:88
+authClient.signIn.oauth2	POST /api/auth/sign-in/oauth2	session	NEEDS VERIFICATION (genericOAuth plugin, apps/api/src/auth.ts:588)	apps/web/src/components/auth/sso-providers.tsx:65
+authClient.signIn.social	POST /api/auth/sign-in/social	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/components/auth/sso-providers.tsx:40
+authClient.signOut	POST /api/auth/sign-out	session-cookie clear	NEEDS VERIFICATION (better-auth library route)	apps/web/src/hooks/mutations/use-sign-out.ts:29
+authClient.signUp.email	POST /api/auth/sign-up/email	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/components/auth/sign-up-form.tsx:85
+authClient.updateUser	POST /api/auth/update-user	session	NEEDS VERIFICATION (better-auth library route)	apps/web/src/hooks/mutations/use-remove-user-avatar.ts:11

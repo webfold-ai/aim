@@ -1,0 +1,197 @@
+method_path	server_def_file_line	auth	request_shape_ref	response_shape_ref	called_by_ui	in_openapi	slice
+POST /activity/comment	apps/api/src/activity/index.ts:81	session|api-key	inline{taskId:string, comment:string}	200=apps/api/src/activity/response.ts:28	yes apps/web/src/fetchers/activity/create-activity.ts:10	yes	S2
+PUT /activity/comment	apps/api/src/activity/index.ts:108	session|api-key	inline{activityId:string, comment:string}	200=apps/api/src/activity/response.ts:28	yes apps/web/src/fetchers/comment/update-comment.ts:10	yes	S2
+DELETE /activity/comment	apps/api/src/activity/index.ts:130	session|api-key	inline{activityId:string}	200=apps/api/src/activity/response.ts:28	yes apps/web/src/fetchers/comment/delete-comment.ts:10	yes	S2
+POST /activity/create	apps/api/src/activity/index.ts:47	session|api-key	inline{taskId:string, message:string,null, type:string, eventData:object,null}	200=apps/api/src/activity/response.ts:28	no	yes	S2
+GET /activity/{taskId}	apps/api/src/activity/index.ts:28	session|api-key	n/a	200=apps/api/src/activity/response.ts:28	yes apps/web/src/fetchers/activity/get-activites-by-task-id.ts:10	yes	S2
+GET /admin/users	apps/api/src/admin/index.ts:15	admin	n/a	200=apps/api/src/admin/response.ts:28	yes apps/web/src/fetchers/admin/get-admin-users.ts:9	yes	S2
+GET /asset/{id}	apps/api/src/index.ts:430	anonymous|guarded-session-in-handler	n/a	200=NEEDS VERIFICATION:string	no	yes	S2
+GET /auth/device	apps/api/src/index.ts:640	anonymous	n/a	n/a	no	yes	S2
+GET /auth/get-session	apps/api/src/index.ts:411	anonymous	n/a	n/a	no	yes	S1
+POST /auth/organization/accept-invitation	apps/api/src/auth-openapi.ts:18	session|api-key	inline{invitationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/add-team-member	apps/api/src/auth-openapi.ts:54	session|api-key	inline{teamId:string, userId:string, organizationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/cancel-invitation	apps/api/src/auth-openapi.ts:108	session|api-key	inline{invitationId:string}	n/a	no	yes	S2
+POST /auth/organization/check-slug	apps/api/src/auth-openapi.ts:134	session|api-key	inline{slug:string}	n/a	no	yes	S2
+POST /auth/organization/create	apps/api/src/auth-openapi.ts:160	session|api-key	inline{name:string, slug:string, userId:string, logo:string,null, metadata:object, keepCurrentActiveOrganization:boolean, description:string,null}	n/a	no	yes	S2
+POST /auth/organization/create-role	apps/api/src/auth-openapi.ts:210	session|api-key	inline{organizationId:string, role:string, permission:object, additionalFields:object}	n/a	no	yes	S2
+POST /auth/organization/create-team	apps/api/src/auth-openapi.ts:241	session|api-key	inline{name:string, organizationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/delete	apps/api/src/auth-openapi.ts:292	session|api-key	inline{organizationId:string}	200=NEEDS VERIFICATION:string	no	yes	S2
+POST /auth/organization/delete-role	apps/api/src/auth-openapi.ts:321	session|api-key	application/json:NEEDS VERIFICATION:null	n/a	no	yes	S2
+GET /auth/organization/get-active-member	apps/api/src/auth-openapi.ts:359	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	S1
+GET /auth/organization/get-active-member-role	apps/api/src/auth-openapi.ts:383	session|api-key	n/a	n/a	no	yes	S1
+GET /auth/organization/get-full-organization	apps/api/src/auth-openapi.ts:395	session|api-key	n/a	n/a	no	yes	S1
+GET /auth/organization/get-invitation	apps/api/src/auth-openapi.ts:410	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	later
+GET /auth/organization/get-role	apps/api/src/auth-openapi.ts:445	session|api-key	n/a	n/a	no	yes	later
+POST /auth/organization/has-permission	apps/api/src/auth-openapi.ts:457	session|api-key	inline{permission:object, permissions:object}	200=NEEDS VERIFICATION:object	no	yes	S1
+POST /auth/organization/invite-member	apps/api/src/auth-openapi.ts:497	session|api-key	inline{email:string, role:string|array<any>, organizationId:string, resend:boolean, teamId:string|array<any>}	502=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/leave	apps/api/src/auth-openapi.ts:563	session|api-key	inline{organizationId:string}	n/a	no	yes	S2
+GET /auth/organization/list	apps/api/src/auth-openapi.ts:590	session|api-key	n/a	200=NEEDS VERIFICATION:array<any>	no	yes	S1
+GET /auth/organization/list-invitations	apps/api/src/auth-openapi.ts:605	session|api-key	n/a	n/a	no	yes	later
+GET /auth/organization/list-members	apps/api/src/auth-openapi.ts:617	session|api-key	n/a	n/a	no	yes	S1
+GET /auth/organization/list-roles	apps/api/src/auth-openapi.ts:629	session|api-key	n/a	n/a	no	yes	S1
+GET /auth/organization/list-team-members	apps/api/src/auth-openapi.ts:641	session|api-key	n/a	200=NEEDS VERIFICATION:array<any>	no	yes	later
+GET /auth/organization/list-teams	apps/api/src/auth-openapi.ts:675	session|api-key	n/a	200=NEEDS VERIFICATION:array<any>	no	yes	later
+GET /auth/organization/list-user-invitations	apps/api/src/auth-openapi.ts:710	session|api-key	n/a	200=NEEDS VERIFICATION:array<any>	no	yes	later
+GET /auth/organization/list-user-teams	apps/api/src/auth-openapi.ts:747	session|api-key	n/a	200=NEEDS VERIFICATION:array<any>	no	yes	later
+POST /auth/organization/reject-invitation	apps/api/src/auth-openapi.ts:762	session|api-key	inline{invitationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/remove-member	apps/api/src/auth-openapi.ts:798	session|api-key	inline{memberIdOrEmail:string, organizationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/remove-team	apps/api/src/auth-openapi.ts:842	session|api-key	inline{teamId:string, organizationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/remove-team-member	apps/api/src/auth-openapi.ts:884	session|api-key	inline{teamId:string, userId:string, organizationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/set-active	apps/api/src/auth-openapi.ts:929	session|api-key	inline{organizationId:string,null, organizationSlug:string}	n/a	no	yes	S1
+POST /auth/organization/set-active-team	apps/api/src/auth-openapi.ts:963	session|api-key	inline{teamId:string,null}	n/a	no	yes	S2
+POST /auth/organization/update	apps/api/src/auth-openapi.ts:993	session|api-key	inline{data:object, organizationId:string}	n/a	no	yes	S2
+POST /auth/organization/update-member-role	apps/api/src/auth-openapi.ts:1043	session|api-key	inline{role:string|array<any>, memberId:string, organizationId:string}	200=NEEDS VERIFICATION:object	no	yes	S2
+POST /auth/organization/update-role	apps/api/src/auth-openapi.ts:1092	session|api-key	application/json:NEEDS VERIFICATION:null	n/a	no	yes	S2
+POST /auth/organization/update-team	apps/api/src/auth-openapi.ts:1136	session|api-key	inline{teamId:string, data:object}	200=NEEDS VERIFICATION:object	no	yes	S2
+GET /calendar-feed/project/{projectId}	apps/api/src/calendar-feed/index.ts:74	session|api-key	n/a	200=apps/api/src/calendar-feed/response.ts:12	no	yes	S2
+POST /calendar-feed/project/{projectId}	apps/api/src/calendar-feed/index.ts:98	session|api-key	inline{labelIds:array<any>, timeZone:string}	201=apps/api/src/calendar-feed/response.ts:12	no	yes	later
+DELETE /calendar-feed/project/{projectId}/{id}	apps/api/src/calendar-feed/index.ts:138	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	later
+GET /calendar-feed/{token}/calendar.ics	apps/api/src/calendar-feed/index.ts:44	anonymous	n/a	200=NEEDS VERIFICATION:string	no	yes	S2
+PUT /column/reorder/{projectId}	apps/api/src/column/index.ts:72	session|api-key	inline{columns:array<any>}	200=apps/api/src/column/response.ts:25	yes apps/web/src/fetchers/column/reorder-columns.ts:9	yes	S2
+PUT /column/{id}	apps/api/src/column/index.ts:100	session|api-key	inline{name:string, icon:string,null, color:string,null, isFinal:boolean}	200=apps/api/src/column/response.ts:25	yes apps/web/src/fetchers/column/update-column.ts:14	yes	S2
+DELETE /column/{id}	apps/api/src/column/index.ts:128	session|api-key	n/a	200=apps/api/src/column/response.ts:25	yes apps/web/src/fetchers/column/delete-column.ts:6	yes	S2
+GET /column/{projectId}	apps/api/src/column/index.ts:25	session|api-key	n/a	200=apps/api/src/column/response.ts:25	yes apps/web/src/fetchers/column/get-columns.ts:6	yes	S2
+POST /column/{projectId}	apps/api/src/column/index.ts:43	session|api-key	inline{name:string, icon:string, color:string, isFinal:boolean}	200=apps/api/src/column/response.ts:25	yes apps/web/src/fetchers/column/create-column.ts:9	yes	S2
+PUT /comment/{id}	apps/api/src/comment/index.ts:75	session|api-key	inline{content:string}	200=apps/api/src/activity/response.ts:28	no	yes	S2
+DELETE /comment/{id}	apps/api/src/comment/index.ts:101	session|api-key	n/a	200=apps/api/src/activity/response.ts:28	no	yes	S2
+GET /comment/{taskId}	apps/api/src/comment/index.ts:28	session|api-key	n/a	200=apps/api/src/comment/response.ts:15	no	yes	S2
+POST /comment/{taskId}	apps/api/src/comment/index.ts:47	session|api-key	inline{content:string, externalUserName:string, externalSource:string}	200=apps/api/src/activity/response.ts:28	no	yes	S2
+GET /config	apps/api/src/config/index.ts:9	anonymous	n/a	200=apps/api/src/config/response.ts:22	yes apps/web/src/fetchers/config/get-config.ts:11	yes	S1
+POST /custom-field	apps/api/src/custom-field/index.ts:133	session|api-key	inline{projectId:string, name:string, type:string, required:boolean, defaultValue:string, options:array<any>}	200=apps/api/src/custom-field/response.ts:16	yes apps/web/src/fetchers/custom-field/create-custom-field.ts:17	yes	S2
+GET /custom-field/project/{projectId}	apps/api/src/custom-field/index.ts:36	session|api-key	n/a	200=apps/api/src/custom-field/response.ts:16	yes apps/web/src/fetchers/custom-field/get-custom-fields-by-project.ts:6	yes	S1
+GET /custom-field/project/{projectId}/filter-values	apps/api/src/custom-field/index.ts:108	session|api-key	n/a	200=apps/api/src/custom-field/response.ts:44	no	yes	S1
+GET /custom-field/project/{projectId}/values	apps/api/src/custom-field/index.ts:60	session|api-key	n/a	200=apps/api/src/custom-field/response.ts:33	no	yes	S2
+PUT /custom-field/reorder/{projectId}	apps/api/src/custom-field/index.ts:159	session|api-key	inline{fields:array<any>}	200=apps/api/src/custom-field/response.ts:61	yes apps/web/src/fetchers/custom-field/reorder-custom-field.ts:9	yes	S2
+GET /custom-field/task/{taskId}	apps/api/src/custom-field/index.ts:84	session|api-key	n/a	200=apps/api/src/custom-field/response.ts:33	yes apps/web/src/fetchers/custom-field/get-custom-field-values-by-task.ts:6	yes	S2
+PUT /custom-field/value	apps/api/src/custom-field/index.ts:189	session|api-key	inline{taskId:string, fieldId:string, value:string}	200=apps/api/src/custom-field/response.ts:57	yes apps/web/src/fetchers/custom-field/set-custom-field-value.ts:14	yes	S2
+DELETE /custom-field/{id}	apps/api/src/custom-field/index.ts:218	session|api-key	n/a	200=apps/api/src/custom-field/response.ts:16	yes apps/web/src/fetchers/custom-field/delete-custom-field.ts:6	yes	S2
+GET /discord-integration/project/{projectId}	apps/api/src/discord-integration/index.ts:89	session|api-key	n/a	200=apps/api/src/discord-integration/response.ts:20	no	yes	later
+POST /discord-integration/project/{projectId}	apps/api/src/discord-integration/index.ts:111	session|api-key	inline{webhookUrl:string, channelName:string, events:object}	200=apps/api/src/discord-integration/response.ts:20	no	yes	later
+DELETE /discord-integration/project/{projectId}	apps/api/src/discord-integration/index.ts:168	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	later
+PATCH /discord-integration/project/{projectId}	apps/api/src/discord-integration/index.ts:139	session|api-key	inline{webhookUrl:string, channelName:string,null, isActive:boolean, events:object}	200=apps/api/src/discord-integration/response.ts:20	no	yes	later
+GET /external-link/task/{taskId}	apps/api/src/external-link/index.ts:83	session|api-key	n/a	200=apps/api/src/external-link/response.ts:31	yes apps/web/src/fetchers/external-link/get-external-links.ts:6	yes	S2
+POST /external-link/task/{taskId}	apps/api/src/external-link/index.ts:28	session|api-key	inline{url:string, title:string}	200=apps/api/src/external-link/response.ts:37	yes apps/web/src/fetchers/external-link/create-external-link.ts:14	yes	S2
+DELETE /external-link/task/{taskId}/{id}	apps/api/src/external-link/index.ts:61	session|api-key	n/a	200=apps/api/src/external-link/response.ts:43	yes apps/web/src/fetchers/external-link/delete-external-link.ts:10	yes	S2
+GET /generic-webhook-integration/project/{projectId}	apps/api/src/generic-webhook-integration/index.ts:82	session|api-key	n/a	200=apps/api/src/generic-webhook-integration/response.ts:25	no	yes	later
+POST /generic-webhook-integration/project/{projectId}	apps/api/src/generic-webhook-integration/index.ts:104	session|api-key	inline{webhookUrl:string, secret:string, events:object, dueDateReminderLeadTimeMinutes:integer}	200=apps/api/src/generic-webhook-integration/response.ts:25	no	yes	later
+DELETE /generic-webhook-integration/project/{projectId}	apps/api/src/generic-webhook-integration/index.ts:161	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	later
+PATCH /generic-webhook-integration/project/{projectId}	apps/api/src/generic-webhook-integration/index.ts:132	session|api-key	inline{webhookUrl:string, secret:string,null, isActive:boolean, events:object, dueDateReminderLeadTimeMinutes:integer}	200=apps/api/src/generic-webhook-integration/response.ts:25	no	yes	later
+POST /gitea-integration/import-issues	apps/api/src/gitea-integration/index.ts:199	session|api-key	inline{projectId:string}	200=apps/api/src/gitea-integration/response.ts:77	yes apps/web/src/fetchers/gitea-integration/import-gitea-issues.ts:6	yes	later
+GET /gitea-integration/project/{projectId}	apps/api/src/gitea-integration/index.ts:105	session|api-key	n/a	200=apps/api/src/gitea-integration/response.ts:31	yes apps/web/src/fetchers/gitea-integration/get-gitea-integration.ts:6	yes	later
+POST /gitea-integration/project/{projectId}	apps/api/src/gitea-integration/index.ts:127	session|api-key	inline{baseUrl:string, accessToken:string, repositoryOwner:string, repositoryName:string}	200=apps/api/src/gitea-integration/response.ts:31	no	yes	later
+DELETE /gitea-integration/project/{projectId}	apps/api/src/gitea-integration/index.ts:178	session|api-key	n/a	200=apps/api/src/gitea-integration/response.ts:81	no	yes	later
+PATCH /gitea-integration/project/{projectId}	apps/api/src/gitea-integration/index.ts:152	session|api-key	inline{isActive:boolean, commentTaskLinkOnGiteaIssue:boolean}	200=apps/api/src/gitea-integration/response.ts:31	no	yes	later
+POST /gitea-integration/repositories	apps/api/src/gitea-integration/index.ts:51	session|api-key	inline{projectId:string, baseUrl:string, accessToken:string}	200=apps/api/src/gitea-integration/response.ts:46	yes apps/web/src/fetchers/gitea-integration/list-gitea-repositories.ts:17	yes	later
+POST /gitea-integration/verify	apps/api/src/gitea-integration/index.ts:77	session|api-key	inline{projectId:string, baseUrl:string, accessToken:string, repositoryOwner:string, repositoryName:string}	500=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/gitea-integration/verify-gitea-access.ts:17	yes	later
+GET /github-integration/app-info	apps/api/src/github-integration/index.ts:56	session|api-key	n/a	200=apps/api/src/github-integration/response.ts:50	yes apps/web/src/fetchers/github-integration/get-app-info.ts:11	yes	later
+POST /github-integration/import-issues	apps/api/src/github-integration/index.ts:224	session|api-key	inline{projectId:string, runId:string}	502=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/github-integration/import-github-issues.ts:13	yes	later
+GET /github-integration/project/{projectId}	apps/api/src/github-integration/index.ts:121	session|api-key	n/a	200=apps/api/src/github-integration/response.ts:39	no	yes	later
+POST /github-integration/project/{projectId}	apps/api/src/github-integration/index.ts:143	session	inline{repositoryOwner:string, repositoryName:string}	200=apps/api/src/github-integration/response.ts:144	no	yes	later
+DELETE /github-integration/project/{projectId}	apps/api/src/github-integration/index.ts:203	session|api-key	n/a	200=apps/api/src/github-integration/response.ts:148	no	yes	later
+PATCH /github-integration/project/{projectId}	apps/api/src/github-integration/index.ts:171	session|api-key	inline{isActive:boolean, commentTaskLinkOnGitHubIssue:boolean}	200=apps/api/src/github-integration/response.ts:39	no	yes	later
+GET /github-integration/repositories/{projectId}	apps/api/src/github-integration/index.ts:69	session	n/a	200=apps/api/src/github-integration/response.ts:108	no	yes	later
+POST /github-integration/verify	apps/api/src/github-integration/index.ts:93	session	inline{projectId:string, repositoryOwner:string, repositoryName:string}	200=apps/api/src/github-integration/response.ts:134	yes apps/web/src/fetchers/github-integration/verify-github-installation.ts:17	yes	later
+POST /gitlab-integration/import-issues	apps/api/src/gitlab-integration/index.ts:203	session|api-key	inline{projectId:string}	200=apps/api/src/gitlab-integration/response.ts:83	yes apps/web/src/fetchers/gitlab-integration/import-gitlab-issues.ts:4	yes	later
+GET /gitlab-integration/project/{projectId}	apps/api/src/gitlab-integration/index.ts:106	session|api-key	n/a	200=apps/api/src/gitlab-integration/response.ts:35	no	yes	later
+POST /gitlab-integration/project/{projectId}	apps/api/src/gitlab-integration/index.ts:128	session|api-key	inline{baseUrl:string, accessToken:string, tokenType:string, projectPath:string}	200=apps/api/src/gitlab-integration/response.ts:35	no	yes	later
+DELETE /gitlab-integration/project/{projectId}	apps/api/src/gitlab-integration/index.ts:182	session|api-key	n/a	200=apps/api/src/gitlab-integration/response.ts:87	no	yes	later
+PATCH /gitlab-integration/project/{projectId}	apps/api/src/gitlab-integration/index.ts:156	session|api-key	inline{isActive:boolean, commentTaskLinkOnGitlabIssue:boolean}	200=apps/api/src/gitlab-integration/response.ts:35	no	yes	later
+POST /gitlab-integration/projects	apps/api/src/gitlab-integration/index.ts:54	session|api-key	inline{projectId:string, baseUrl:string, accessToken:string, tokenType:string}	200=apps/api/src/gitlab-integration/response.ts:50	yes apps/web/src/fetchers/gitlab-integration/list-gitlab-projects.ts:16	yes	later
+POST /gitlab-integration/verify	apps/api/src/gitlab-integration/index.ts:81	session|api-key	inline{projectId:string, baseUrl:string, accessToken:string, tokenType:string, projectPath:string}	200=apps/api/src/gitlab-integration/response.ts:72	yes apps/web/src/fetchers/gitlab-integration/verify-gitlab-access.ts:16	yes	later
+GET /instance/status	apps/api/src/index.ts:239	anonymous	n/a	200=apps/api/src/index.ts:251	no	yes	later
+GET /invitation/pending	apps/api/src/invitation/index.ts:12	session|api-key	n/a	200=apps/api/src/invitation/response.ts:17	yes apps/web/src/fetchers/invitation/get-pending-invitations.ts:8	yes	S2
+GET /invitation/{id}	apps/api/src/invitation/index.ts:28	session|api-key	n/a	200=apps/api/src/invitation/response.ts:45	no	yes	S2
+POST /label	apps/api/src/label/index.ts:67	session|api-key	inline{name:string, color:string, workspaceId:string, taskId:string}	200=apps/api/src/label/response.ts:14	yes apps/web/src/fetchers/label/create-label.ts:15	yes	S2
+GET /label/task/{taskId}	apps/api/src/label/index.ts:33	session|api-key	n/a	200=apps/api/src/label/response.ts:14	yes apps/web/src/fetchers/label/get-labels-by-task.ts:10	yes	S2
+GET /label/workspace/{workspaceId}	apps/api/src/label/index.ts:51	session|api-key	n/a	200=apps/api/src/label/response.ts:14	yes apps/web/src/fetchers/label/get-label-by-workspace.ts:10	yes	S1
+GET /label/{id}	apps/api/src/label/index.ts:95	session|api-key	n/a	200=apps/api/src/label/response.ts:14	no	yes	S2
+PUT /label/{id}	apps/api/src/label/index.ts:166	session|api-key	inline{name:string, color:string}	200=apps/api/src/label/response.ts:14	yes apps/web/src/fetchers/label/update-label.ts:11	yes	S2
+DELETE /label/{id}	apps/api/src/label/index.ts:194	session|api-key	n/a	202=apps/api/src/label/response.ts:20	yes apps/web/src/fetchers/label/delete-label.ts:12	yes	S2
+PUT /label/{id}/task	apps/api/src/label/index.ts:113	session|api-key	inline{taskId:string}	200=apps/api/src/label/response.ts:14	yes apps/web/src/fetchers/label/attach-label-to-task.ts:13	yes	S2
+DELETE /label/{id}/task	apps/api/src/label/index.ts:144	session|api-key	n/a	200=apps/api/src/label/response.ts:14	yes apps/web/src/fetchers/label/detach-label-from-task.ts:9	yes	S2
+GET /mattermost-integration/project/{projectId}	apps/api/src/mattermost-integration/index.ts:87	session|api-key	n/a	200=apps/api/src/mattermost-integration/response.ts:20	no	yes	later
+POST /mattermost-integration/project/{projectId}	apps/api/src/mattermost-integration/index.ts:109	session|api-key	inline{webhookUrl:string, channelName:string, events:object}	200=apps/api/src/mattermost-integration/response.ts:20	no	yes	later
+DELETE /mattermost-integration/project/{projectId}	apps/api/src/mattermost-integration/index.ts:166	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	later
+PATCH /mattermost-integration/project/{projectId}	apps/api/src/mattermost-integration/index.ts:137	session|api-key	inline{webhookUrl:string, channelName:string,null, isActive:boolean, events:object}	200=apps/api/src/mattermost-integration/response.ts:20	no	yes	later
+GET /mcp/authorize	apps/api/src/mcp/index.ts:135	anonymous|oauth-pkce	n/a	n/a	no	yes	S2
+GET /mcp/authorize/request/{requestId}	apps/api/src/mcp/index.ts:151	anonymous|oauth-pkce	n/a	200=apps/api/src/mcp/schemas.ts:87	no	yes	S2
+POST /mcp/authorize/request/{requestId}	apps/api/src/mcp/index.ts:171	session|api-key	inline{approved:boolean}	200=apps/api/src/mcp/schemas.ts:96	no	yes	S2
+POST /mcp/register	apps/api/src/mcp/index.ts:111	anonymous|oauth-pkce	inline{redirect_uris:array<any>, client_name:string, token_endpoint_auth_method:string, grant_types:array<any>, response_types:array<any>}	200=apps/api/src/mcp/schemas.ts:83	no	yes	S2
+GET /notification	apps/api/src/notification/index.ts:25	session|api-key	n/a	200=apps/api/src/notification/response.ts:31	yes apps/web/src/fetchers/notification/get-notifications.ts:6	yes	S2
+POST /notification	apps/api/src/notification/index.ts:37	session|api-key	inline{title:string,null, message:string,null, type:string, eventData:object,null, relatedEntityId:string, relatedEntityType:string}	n/a	no	yes	S2
+GET /notification-preferences	apps/api/src/notification-preferences/index.ts:25	session|api-key	n/a	200=apps/api/src/notification-preferences/response.ts:60	no	yes	S2
+PUT /notification-preferences	apps/api/src/notification-preferences/index.ts:38	session|api-key	inline{emailEnabled:boolean, ntfyEnabled:boolean, ntfyServerUrl:string,null, ntfyTopic:string,null, ntfyToken:string,null, gotifyEnabled:boolean, gotifyServerUrl:string,null, gotifyToken:string,null, webhookEnabled:boolean, webhookUrl:string,null, webhookSecret:string,null, taskAssignmentEnabled:boolean, taskCommentEnabled:boolean, taskStatusChangeEnabled:boolean, dueDateReminderEnabled:boolean, dueDateReminderLeadTimeMinutes:integer}	200=apps/api/src/notification-preferences/response.ts:60	no	yes	S2
+PUT /notification-preferences/workspaces/{workspaceId}	apps/api/src/notification-preferences/index.ts:58	session|api-key	inline{isActive:boolean, emailEnabled:boolean, ntfyEnabled:boolean, gotifyEnabled:boolean, webhookEnabled:boolean, projectMode:string, selectedProjectIds:array<any>}	200=apps/api/src/notification-preferences/response.ts:60	no	yes	S2
+DELETE /notification-preferences/workspaces/{workspaceId}	apps/api/src/notification-preferences/index.ts:80	session|api-key	n/a	200=apps/api/src/notification-preferences/response.ts:60	no	yes	S2
+DELETE /notification/clear-all	apps/api/src/notification/index.ts:87	session|api-key	n/a	200=apps/api/src/notification/response.ts:37	yes apps/web/src/fetchers/notification/clear-notifications.ts:6	yes	S2
+PATCH /notification/read-all	apps/api/src/notification/index.ts:75	session|api-key	n/a	200=apps/api/src/notification/response.ts:37	yes apps/web/src/fetchers/notification/mark-all-notifications-as-read.ts:6	yes	S2
+PATCH /notification/{id}/read	apps/api/src/notification/index.ts:60	session|api-key	n/a	200=apps/api/src/notification/response.ts:31	yes apps/web/src/fetchers/notification/mark-notification-as-read.ts:6	yes	S2
+GET /oauth/id-token	apps/api/src/oauth/index.ts:9	session	n/a	200=apps/api/src/oauth/response.ts:10	yes apps/web/src/fetchers/oauth/get-id-token.ts:11	yes	S2
+GET /project	apps/api/src/project/index.ts:94	session|api-key	n/a	200=apps/api/src/project/response.ts:57	yes apps/web/src/fetchers/project/get-projects.ts:12	yes	S1
+POST /project	apps/api/src/project/index.ts:111	session|api-key	inline{name:string, workspaceId:string, icon:string, slug:string}	200=apps/api/src/project/response.ts:31	yes apps/web/src/fetchers/project/create-project.ts:15	yes	S1
+PUT /project/reorder	apps/api/src/project/index.ts:157	session|api-key	inline{projects:array<any>}	200=apps/api/src/project/response.ts:31	yes apps/web/src/fetchers/project/reorder-projects.ts:9	yes	S2
+GET /project/{id}	apps/api/src/project/index.ts:139	session|api-key	n/a	200=apps/api/src/project/response.ts:31	yes apps/web/src/fetchers/project/get-project.ts:12	yes	S1
+PUT /project/{id}	apps/api/src/project/index.ts:187	session|api-key	inline{name:string, icon:string, slug:string, description:string, isPublic:boolean}	200=apps/api/src/project/response.ts:31	yes apps/web/src/fetchers/project/update-project.ts:18	yes	S2
+DELETE /project/{id}	apps/api/src/project/index.ts:215	session|api-key	n/a	200=apps/api/src/project/response.ts:31	yes apps/web/src/fetchers/project/delete-project.ts:10	yes	S2
+PUT /project/{id}/archive	apps/api/src/project/index.ts:239	session|api-key	n/a	200=apps/api/src/project/response.ts:31	no	yes	S2
+GET /project/{id}/background	apps/api/src/project/index.ts:286	session|api-key	n/a	200=NEEDS VERIFICATION:string	no	yes	S2
+DELETE /project/{id}/background	apps/api/src/project/index.ts:381	session|api-key	n/a	n/a	yes apps/web/src/fetchers/project/background.ts:36	yes	S2
+PUT /project/{id}/background-upload	apps/api/src/project/index.ts:311	session|api-key	inline{contentType:string, size:number}	503=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/project/background.ts:4	yes	S2
+POST /project/{id}/background-upload/finalize	apps/api/src/project/index.ts:346	session|api-key	inline{key:string, contentType:string, version:string, size:number}	500=NEEDS VERIFICATION:string	no	yes	S2
+PUT /project/{id}/move	apps/api/src/project/index.ts:63	session|api-key	inline{workspaceId:string}	200=apps/api/src/project/response.ts:75	yes apps/web/src/fetchers/project/move-project.ts:10	yes	S2
+PUT /project/{id}/unarchive	apps/api/src/project/index.ts:263	session|api-key	n/a	200=apps/api/src/project/response.ts:31	no	yes	S2
+GET /public-project/{id}	apps/api/src/index.ts:262	anonymous	n/a	503=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/project/get-public-project.ts:25	yes	S2
+GET /public-project/{id}/description	apps/api/src/index.ts:301	anonymous	n/a	503=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/task/get-description-pages.ts:59	yes	S2
+GET /public-project/{id}/task/{taskId}/description	apps/api/src/index.ts:339	anonymous	n/a	503=NEEDS VERIFICATION:string	no	yes	S2
+GET /search	apps/api/src/search/index.ts:14	session|api-key	n/a	200=apps/api/src/search/response.ts:40	yes apps/web/src/fetchers/search/global-search.ts:25	yes	S2
+GET /slack-integration/project/{projectId}	apps/api/src/slack-integration/index.ts:87	session|api-key	n/a	200=apps/api/src/slack-integration/response.ts:20	no	yes	later
+POST /slack-integration/project/{projectId}	apps/api/src/slack-integration/index.ts:109	session|api-key	inline{webhookUrl:string, channelName:string, events:object}	200=apps/api/src/slack-integration/response.ts:20	no	yes	later
+DELETE /slack-integration/project/{projectId}	apps/api/src/slack-integration/index.ts:166	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	later
+PATCH /slack-integration/project/{projectId}	apps/api/src/slack-integration/index.ts:137	session|api-key	inline{webhookUrl:string, channelName:string,null, isActive:boolean, events:object}	200=apps/api/src/slack-integration/response.ts:20	no	yes	later
+POST /task-relation	apps/api/src/task-relation/index.ts:118	session|api-key	inline{sourceTaskId:string, targetTaskId:string, relationType:string}	200=apps/api/src/task-relation/response.ts:30	yes apps/web/src/fetchers/task-relation/create-task-relation.ts:14	yes	S2
+DELETE /task-relation/{id}	apps/api/src/task-relation/index.ts:147	session|api-key	n/a	200=apps/api/src/task-relation/response.ts:30	yes apps/web/src/fetchers/task-relation/delete-task-relation.ts:6	yes	S2
+GET /task-relation/{taskId}	apps/api/src/task-relation/index.ts:96	session|api-key	n/a	200=apps/api/src/task-relation/response.ts:39	yes apps/web/src/fetchers/task-relation/get-task-relations.ts:6	yes	S2
+PUT /task/assignee/{id}	apps/api/src/task/index.ts:549	session|api-key	inline{userId:string,null}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/update-task-assignee.ts:11	yes	S1
+PATCH /task/bulk	apps/api/src/task/index.ts:131	session|api-key	inline{taskIds:array<any>, operation:string, value:string,null}	200=apps/api/src/task/response.ts:175	yes apps/web/src/fetchers/task/bulk-operation.ts:23	yes	S2
+GET /task/by-ticket-id/{ticketId}	apps/api/src/task/index.ts:339	session|api-key	n/a	200=apps/api/src/task/response.ts:55	no	yes	later
+GET /task/description-matches/{projectId}	apps/api/src/task/index.ts:743	session|api-key	n/a	503=NEEDS VERIFICATION:string	no	yes	S2
+PUT /task/description/{id}	apps/api/src/task/index.ts:698	session|api-key	inline{description:string}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/update-task-description.ts:6	yes	S2
+POST /task/draft-upload/{projectId}	apps/api/src/task/index.ts:163	session|api-key	inline{filename:string, contentType:string, size:number, surface:string}	503=NEEDS VERIFICATION:string	yes apps/web/src/lib/upload-draft-asset.ts:13	yes	S2
+POST /task/draft-upload/{projectId}/finalize	apps/api/src/task/index.ts:191	session|api-key	inline{key:string, filename:string, contentType:string, size:number, surface:string}	503=NEEDS VERIFICATION:string	no	yes	S2
+PUT /task/due-date/{id}	apps/api/src/task/index.ts:579	session|api-key	inline{dueDate:string}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/update-task-due-date.ts:6	yes	S1
+POST /task/duplicate/{id}	apps/api/src/task/index.ts:285	session|api-key	inline{title:string}	503=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/task/duplicate-task.ts:10	yes	S2
+GET /task/export/{projectId}	apps/api/src/task/index.ts:420	session|api-key	n/a	200=apps/api/src/task/response.ts:218	yes apps/web/src/fetchers/task/export-tasks.ts:6	yes	S2
+PUT /task/image-upload/{id}	apps/api/src/task/index.ts:635	session|api-key	inline{filename:string, contentType:string, size:number, surface:string}	503=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/task/create-image-upload.ts:18	yes	S2
+POST /task/image-upload/{id}/finalize	apps/api/src/task/index.ts:666	session|api-key	inline{key:string, filename:string, contentType:string, size:number, surface:string}	200=apps/api/src/task/response.ts:257	yes apps/web/src/fetchers/task/create-image-upload.ts:50	yes	S2
+POST /task/import/{projectId}	apps/api/src/task/index.ts:439	session|api-key	inline{tasks:array<any>}	200=apps/api/src/task/response.ts:233	yes apps/web/src/fetchers/task/import-tasks.ts:15	yes	S2
+PUT /task/move/{id}	apps/api/src/task/index.ts:356	session|api-key	inline{destinationProjectId:string, destinationStatus:string}	200=apps/api/src/task/response.ts:183	yes apps/web/src/fetchers/task/move-task.ts:14	yes	S1
+PUT /task/priority/{id}	apps/api/src/task/index.ts:521	session|api-key	inline{priority:string}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/update-task-priority.ts:11	yes	S1
+POST /task/reorder	apps/api/src/task/index.ts:221	session|api-key	inline{projectId:string, expectedTasks:array<any>, tasks:array<any>}	200=NEEDS VERIFICATION:array<any>	yes apps/web/src/fetchers/task/reorder-tasks.ts:10	yes	S1
+PUT /task/status/{id}	apps/api/src/task/index.ts:493	session|api-key	inline{status:string}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/update-task-status.ts:8	yes	S1
+GET /task/tasks/{projectId}	apps/api/src/task/index.ts:111	session|api-key	n/a	503=NEEDS VERIFICATION:string	yes apps/web/src/fetchers/task/get-tasks.ts:18	yes	S1
+PUT /task/title/{id}	apps/api/src/task/index.ts:607	session|api-key	inline{title:string}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/update-task-title.ts:6	yes	S1
+GET /task/{id}	apps/api/src/task/index.ts:317	session|api-key	n/a	200=apps/api/src/task/response.ts:55	yes apps/web/src/fetchers/task/get-task.ts:10	yes	S1
+PUT /task/{id}	apps/api/src/task/index.ts:390	session|api-key	inline{title:string, description:string, startDate:string, dueDate:string, priority:string, status:string, projectId:string, position:integer, userId:string}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/update-task.ts:11	yes	S2
+DELETE /task/{id}	apps/api/src/task/index.ts:468	session|api-key	n/a	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/delete-task.ts:10	yes	S2
+GET /task/{id}/description	apps/api/src/task/index.ts:726	session|api-key	n/a	503=NEEDS VERIFICATION:string	no	yes	later
+POST /task/{projectId}	apps/api/src/task/index.ts:255	session|api-key	inline{title:string, description:string, startDate:string, dueDate:string, priority:string, status:string, userId:string, draftAssetIds:array<any>, customFields:array<any>}	200=apps/api/src/task/response.ts:36	yes apps/web/src/fetchers/task/create-task.ts:26	yes	S1
+GET /telegram-integration/project/{projectId}	apps/api/src/telegram-integration/index.ts:55	session|api-key	n/a	200=apps/api/src/telegram-integration/response.ts:25	no	yes	later
+POST /telegram-integration/project/{projectId}	apps/api/src/telegram-integration/index.ts:77	session|api-key	inline{botToken:string, chatId:string, threadId:number, chatLabel:string, events:object}	200=apps/api/src/telegram-integration/response.ts:25	no	yes	later
+DELETE /telegram-integration/project/{projectId}	apps/api/src/telegram-integration/index.ts:134	session|api-key	n/a	200=NEEDS VERIFICATION:object	no	yes	later
+PATCH /telegram-integration/project/{projectId}	apps/api/src/telegram-integration/index.ts:105	session|api-key	inline{botToken:string, chatId:string, threadId:number,null, chatLabel:string,null, isActive:boolean, events:object}	200=apps/api/src/telegram-integration/response.ts:25	no	yes	later
+POST /time-entry	apps/api/src/time-entry/index.ts:59	session|api-key	inline{taskId:string, startTime:string, endTime:string, description:string}	200=apps/api/src/time-entry/response.ts:21	yes apps/web/src/fetchers/time-entry/create-time-entry.ts:14	yes	S2
+GET /time-entry/task/{taskId}	apps/api/src/time-entry/index.ts:23	session|api-key	n/a	200=apps/api/src/time-entry/response.ts:26	yes apps/web/src/fetchers/time-entry/get-time-entries.ts:6	yes	S2
+GET /time-entry/{id}	apps/api/src/time-entry/index.ts:41	session|api-key	n/a	200=apps/api/src/time-entry/response.ts:21	no	yes	S2
+PUT /time-entry/{id}	apps/api/src/time-entry/index.ts:86	session|api-key	inline{startTime:string, endTime:string, description:string}	200=apps/api/src/time-entry/response.ts:21	yes apps/web/src/fetchers/time-entry/update-time-entry.ts:17	yes	S2
+PUT /user/avatar	apps/api/src/user/index.ts:36	session|api-key	inline{contentType:string, data:string}	200=apps/api/src/user/response.ts:12	yes apps/web/src/fetchers/user/upload-avatar.ts:12	yes	S2
+DELETE /user/avatar	apps/api/src/user/index.ts:62	session|api-key	n/a	200=apps/api/src/user/response.ts:20	yes apps/web/src/fetchers/user/delete-avatar.ts:6	yes	S2
+GET /user/avatar/{id}	apps/api/src/index.ts:512	anonymous	n/a	200=NEEDS VERIFICATION:string	no	yes	S1
+GET /user/me	apps/api/src/user/index.ts:22	session|api-key	n/a	200=apps/api/src/user/response.ts:30	no	yes	S1
+DELETE /workflow-rule/{id}	apps/api/src/workflow-rule/index.ts:68	session|api-key	n/a	200=apps/api/src/workflow-rule/response.ts:36	yes apps/web/src/fetchers/workflow-rule/delete-workflow-rule.ts:6	yes	S2
+GET /workflow-rule/{projectId}	apps/api/src/workflow-rule/index.ts:21	session|api-key	n/a	200=apps/api/src/workflow-rule/response.ts:22	yes apps/web/src/fetchers/workflow-rule/get-workflow-rules.ts:6	yes	S2
+PUT /workflow-rule/{projectId}	apps/api/src/workflow-rule/index.ts:40	session|api-key	inline{integrationType:string, eventType:string, columnId:string}	200=apps/api/src/workflow-rule/response.ts:36	yes apps/web/src/fetchers/workflow-rule/upsert-workflow-rule.ts:9	yes	S2
+GET /workspace/{workspaceId}/members	apps/api/src/workspace/index.ts:15	session|api-key	n/a	200=apps/api/src/workspace/response.ts:14	no	yes	S2
+POST /billing/{workspaceId}/checkout	apps/api/src/billing/index.ts:94-99 (cloudOnly hide:true) -- UI-only: absent from apps/docs/openapi.json	session (requireUserSession, billing/index.ts:96)	NEEDS VERIFICATION	NEEDS VERIFICATION	yes apps/web/src/fetchers/billing/create-checkout.ts:12	no	later
+POST /billing/{workspaceId}/portal	apps/api/src/billing/index.ts:118-123 (cloudOnly hide:true) -- UI-only: absent from apps/docs/openapi.json	session (requireUserSession, billing/index.ts:120)	NEEDS VERIFICATION	NEEDS VERIFICATION	yes apps/web/src/fetchers/billing/create-checkout.ts:25	no	later
+GET /billing/{workspaceId}	apps/api/src/billing/index.ts:77 (cloudOnly hide:true -> never registered in openapi.json) -- UI-only: absent from apps/docs/openapi.json	session|api-key	NEEDS VERIFICATION	NEEDS VERIFICATION	yes apps/web/src/fetchers/billing/get-billing.ts:11	no	later
+GET /invitation/public/{id}	apps/api/src/index.ts:391 (registered with api.get, not api.openapi) -- UI-only: absent from apps/docs/openapi.json	anonymous (registered before the api.use("*") auth middleware at index.ts:705)	NEEDS VERIFICATION	NEEDS VERIFICATION	yes apps/web/src/fetchers/invitation/get-invitation-details.ts:23	no	S2
