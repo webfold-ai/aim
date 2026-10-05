@@ -1,6 +1,6 @@
-# Harness — merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency
+# Harness — History mining of OpenCode sessions shard oc-B 2026-02..2026-04 for correction events, open loops, standing rules, improvement hypotheses (read-only)
 
-repo: /home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge · phase: Planning
+repo: /home/ctown/orca/workspaces/projects/review-hist-oc-B · phase: Planning
 
 status: **FRESH**
 
