@@ -1,0 +1,23 @@
+Y4: replicate the wake-hop comparison with the tight-window method and close the X-series
+
+Y3.3 left P1.1's wake-hop ratios as the last single-run claim. Ten tight probes per driver, each one
+actor, one warm-up request, a sleep, then exactly one measured request between two scrapes, aggregated
+with bench-e2e/scripts/hop-aggregate.py. No preparation or bootstrap traffic can share such a window.
+
+Per wake: fetch_actor 0.844 ms on RocksDB against 1.991 ms on Postgres, subscribe 2.766 against 2.891,
+wake_signal 1.169 against 4.645, auth_check 0.039 against 0.040, and ready_wait 37.165 against
+90.255, one observation per wake in every case. Client-observed wake roughly doubles, 49.7-55.6 ms
+against 106.6-155.4 ms. Postgres ready_wait per-probe spread is 88.5, 98.8, 88.2, 89.9, 89.0 ms, with
+no overlap against the RocksDB distribution. P1.1 replicates.
+
+This also settles the X-series. The reproducible fact is that ready_wait fires exactly once per
+wake, never zero and never twice, and carries 37.2 ms on RocksDB and 90.3 ms on Postgres. The series
+was missing from the earlier readings because those scrape windows did not cover the measured
+request, not because the phase is skipped. So section 6's conclusion, which X1 withdrew, was
+directionally right: ready_wait dominates a wake, at 37.2 ms of about 52 ms client-observed on
+RocksDB, roughly 71 percent, and 90.3 of about 115 ms on Postgres, roughly 78 percent. The original
+section 6 figure of 77.6 ms was too high because its window included preparation. The correction
+reduces the number and keeps the conclusion.
+
+Ledger addendum: X1.2, X1.5 and X2.2 are all wrong; the section 6 dominance claim holds with a
+corrected value; P1.1 replicated.
