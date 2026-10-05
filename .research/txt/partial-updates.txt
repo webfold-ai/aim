@@ -1,0 +1,916 @@
+Partial Updates | Vespa Documentation
+
+Vespa basics
+
+Deploy an application
+
+Vespa applications
+
+Schemas
+
+Writing
+
+Querying
+
+Ranking
+
+Operations
+
+What's more
+
+Learn more
+
+Vespa overview
+
+Getting help from LLMs
+
+Features
+
+Tutorials and use cases
+
+Frequently asked questions
+
+Glossary
+
+Releases
+
+Tenants, apps and instances
+
+Migrating to Vespa Cloud
+
+Migrating from ElasticSearch
+
+About this documentation
+
+Contributing to Vespa
+
+Applications and components
+
+Developer guide
+
+IDE support
+
+Deployment
+
+.vespaignore files
+
+Containers
+
+Components
+
+Searchers
+
+Document processors
+
+Request handlers
+
+Result renderers
+
+Dependency injection
+
+Configuring components
+
+Chaining
+
+Inspecting structured data in a Searcher
+
+Developing web services
+
+Unit testing
+
+System testing
+
+The config system
+
+Request-response processing
+
+Bundles
+
+Using ZooKeeper
+
+Http servers and filters
+
+Using pluggable frameworks
+
+Java config API
+
+Schemas and documents
+
+Documents
+
+Inheritance in schemas
+
+Concrete document types
+
+Parent-child relationships
+
+Structs
+
+Predicate fields
+
+Exposing schema information
+
+Reading and writing
+
+Reads and writes
+
+/document/v1
+
+Indexing
+
+Index bootstrap
+
+Visiting
+
+Document API
+
+Partial updates
+
+Batch delete
+
+Feed block
+
+Document routing
+
+Indexing paged vectors
+
+Querying
+
+The query api
+
+The YQL query language
+
+Grouping and aggregation
+
+Query profiles
+
+An intro to vector search
+
+Nearest neighbor search
+
+Approximate nearest neighbor search
+
+Nearest neighbor search guide
+
+Text matching
+
+Searching multivalue fields
+
+Geo search
+
+Document summaries
+
+Result diversity
+
+Federation
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking introduction
+
+Ranking expressions and features
+
+Multivalue query operators
+
+Tensor user guide
+
+Tensor examples
+
+Phased ranking
+
+Using TensorFlow models
+
+Using ONNX models
+
+Using XGBoost models
+
+Using LightGBM models
+
+Wand: Accelerated OR search
+
+The BM25 rank feature
+
+The nativeRank rank feature
+
+Cross-encoder transformer ranking
+
+Searcher re-ranking
+
+Significance model
+
+Stateless model evaluation
+
+RAG and embedding
+
+RAG in Vespa
+
+Working with chunks
+
+Embedding
+
+Binarizing vectors
+
+LLMs in Vespa
+
+Using local LLMs
+
+Using external LLMs
+
+Document enrichment with LLMs
+
+Model hub
+
+Linguistics and text processing
+
+Linguistics
+
+Linguistics Overview
+
+Default (OpenNLP) linguistics
+
+Lucene linguistics
+
+Custom linguistics
+
+Query rewriting
+
+Troubleshooting character encoding
+
+Content and elasticity
+
+Content clusters
+
+Content nodes and states
+
+Elasticity
+
+Document attributes
+
+Consistency Model
+
+Distribution algorithm
+
+Buckets
+
+Performance
+
+Performance overview
+
+Practical performance guide
+
+Serving sizing guide
+
+Feed sizing guide
+
+Node resources
+
+Instance types
+
+AWS instance types
+
+GCP instance types
+
+Azure instance types
+
+Topology and resizing
+
+Streaming search
+
+Benchmarking
+
+Benchmarking using Vespa Cloud
+
+Memory visualizer
+
+Profiling
+
+Container tuning
+
+Rate-limiting queries
+
+Graceful degradation
+
+Caches
+
+HTTP performance testing
+
+HTTP/2
+
+Feature tuning
+
+Valgrind
+
+Operations
+
+Quota
+
+Environments
+
+Zones
+
+Availability Zones
+
+Production deployment
+
+Deployment variants
+
+Automated deployments
+
+Autoscaling
+
+Enclave: Bring your own cloud
+
+Enclave
+
+AWS getting started
+
+AWS architecture
+
+Azure getting started
+
+Azure architecture
+
+GCP getting started
+
+GCP architecture
+
+Log archive
+
+Operations
+
+Reindexing
+
+Reindexing on Vespa Cloud
+
+Data management and backup
+
+Cloning applications and data
+
+Monitoring
+
+Metrics
+
+Telemetry export
+
+Notifications
+
+Support
+
+Login Help
+
+Single Sign-On (SSO) Setup
+
+Deployment patterns
+
+Private endpoints
+
+Endpoint routing
+
+Access logging
+
+Artifact archive
+
+Archive guide
+
+Archive Guide AWS
+
+Archive Guide GCP
+
+Archive Guide Azure
+
+Deleting applications
+
+Self-managed
+
+Admin procedures
+
+Multinode Systems
+
+Files, Processes, Ports, Environment
+
+Node Setup
+
+Build and install
+
+Monitoring
+
+Content node recovery
+
+Configuration Servers
+
+Live Vespa upgrade procedure
+
+Config Sentinel
+
+Config Proxy
+
+Docker Containers
+
+Docker Containers GPU setup
+
+CPU Support
+
+Service Location Broker
+
+Change from attribute to index procedure
+
+Container
+
+Sizing examples
+
+Vespa Support CLI
+
+Kubernetes
+
+Introduction
+
+Operations
+
+Overview
+
+Installation
+
+Permissions
+
+Pod Lifecycle
+
+Production Serving
+
+Vespa Upgrades
+
+Resource Scaling
+
+Delete a VespaSet
+
+Configuration
+
+Overview
+
+Configure Local Storage Type
+
+Configure Log Collections
+
+Configure External Access Layer
+
+Configure Custom Overrides
+
+Configure TLS Encryption with CertManager
+
+Configure Monitoring
+
+Reference
+
+Overview
+
+VespaSet CRD
+
+Helm Chart Reference
+
+Security
+
+Security overview
+
+Security Guide
+
+Host Images
+
+Secret Store
+
+Cloudflare Workers
+
+Security Whitepaper
+
+Securing a Vespa installation
+
+mTLS
+
+Clients
+
+Command line client (Vespa CLI)
+
+Python client (pyVespa)
+
+Java feed client
+
+HTTP best practices
+
+Modules
+
+E-commerce
+
+Multi-Currency Pricing
+
+Saved Search Notifications
+
+Using Features Together
+
+Reference
+
+APIs
+
+APIs overview
+
+The query API
+
+/document/v1 API
+
+/state/v1 API
+
+/application/v2 API (deployment)
+
+/application/v2/tenant API
+
+/config/v2 API
+
+/cluster/v2 API
+
+/metrics/v1 API
+
+/metrics/v2 API
+
+/prometheus/v1 API
+
+Applications and components
+
+Application packages
+
+services.xml
+
+services.xml
+
+services.xml - admin
+
+services.xml - container
+
+services.xml - content
+
+services.xml - docproc
+
+services.xml - http
+
+services.xml - processing
+
+services.xml - search
+
+deployment.xml
+
+hosts.xml
+
+validation-overrides.xml
+
+Components
+
+Configuration files
+
+System test
+
+System test (Java)
+
+Production test
+
+Schemas and documents
+
+Schemas
+
+Document JSON format
+
+Document field path language
+
+Reading and writing
+
+Indexing language
+
+Document selector language
+
+Querying
+
+The YQL query language
+
+The simple query language
+
+Select
+
+Grouping
+
+Sorting
+
+Query profiles
+
+Semantic rules
+
+The default result format
+
+The page result format
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking expressions
+
+Tensor evaluation
+
+Rank features
+
+nativeRank
+
+String segment match
+
+Rank feature configuration
+
+Rank types
+
+Model files
+
+Constant tensors
+
+RAG and embedding
+
+Chunking
+
+Embedding
+
+Operations
+
+Health checks
+
+Log files
+
+Tools
+
+Metrics
+
+Metrics
+
+Default metric set
+
+Vespa metric set
+
+Metric units
+
+Container metrics
+
+Distributor metrics
+
+Search node metrics
+
+Storage metrics
+
+Configserver metrics
+
+Logd metrics
+
+Node Admin metrics
+
+Slobrok metrics
+
+Cluster controller metrics
+
+Sentinel metrics
+
+Self-managed
+
+Tools
+
+Security
+
+Mtls
+
+Clients
+
+Vespa CLI
+
+vespa
+
+vespa activate
+
+vespa auth
+
+vespa clone
+
+vespa config
+
+vespa curl
+
+vespa deploy
+
+vespa destroy
+
+vespa document
+
+vespa feed
+
+vespa fetch
+
+vespa inspect
+
+vespa log
+
+vespa prepare
+
+vespa prod
+
+vespa query
+
+vespa status
+
+vespa test
+
+vespa version
+
+vespa visit
+
+Release notes
+
+Vespa 7
+
+Vespa 8
+
+Vespa 9 (upcoming)
+
+## Partial Updates
+
+A partial update is an update to one or more fields in a document.
+It also includes updating all index structures so the effect of the
+partial update is immediately observable in queries. See
+document update JSON format
+for full details on the various possible partial update operations.
+
+In Vespa, all fields can be partially updated by default.
+A field is index, attribute or summary or a combination of these,
+and both index and attribute fields can be queried.
+
+For index and summary fields,
+an update means a read-modify-write to the
+document store
+and limits throughput.
+
+Most attribute fields do not
+require the document store read-modify-write, increasing write
+throughput by orders of magnitude.
+The following attribute types require a read-modify-write to the document store:
+
+array of struct
+
+map of primitive and struct
+
+predicate
+
+reference
+
+Important:
+For highest possible write throughput for field updates,
+use attributes to write at memory speed.
+
+Field SettingSearchableFast searchableMatchingRankingDisplay in results
+
+indexYYText and Exact matchingYN
+
+attributeYY with attribute:fast-searchExact matchingYY
+
+summaryNNNNY
+
+Examples:
+
+field user type string {
+    indexing: summary | index
+}
+
+Summary + index field.
+The field is stored in the document store, a partial update to the field will trigger read + write.
+
+field user type string {
+indexing: attribute
+}
+
+Attribute only field.
+The field is stored in the attribute (in-memory) and a partial update will update the document in-place
+and will be visible for queries, ranking, grouping and sorting immediately.
+
+## Use cases
+
+Partial updates have many use cases.
+Functionally, it enables updating a document without anything else than the ID,
+simplifying logic in the upper levels of the serving stack.
+Performance-wise, partial updates enables applications with a real-time update flow
+in tens of thousands updates per second. Examples:
+
+Use caseDescription
+
+Filtering
+Inventory updates
+Update product price and inventory count in real time. Do not show items out of stock.
+
+Update relations
+Add a "this person likes me" to the "likes me"
+set -
+display candidates based on sets of likes/dislikes/other relations.
+
+Ranking
+
+Update click / views / non-clicks: Feed usage data to use in ranking - rank popular items higher.
+
+## Write pipeline
+
+Refer to proton for an overview of the write-pipeline
+and the Transaction Log Server (TLS).
+
+Field SettingDescription
+
+index
+
+For all indexed fields,
+a memory index is used for the recent changes, implemented using B-trees.
+This is periodically flushed to a disk-based posting list index.
+Disk-based indexes are subsequently merged.
+
+Updating the in-memory B-trees is lock-free, implemented using copy-on-write semantics.
+This gives high performance, with a predictable steady-state CPU/memory use.
+The driver for this design is the requirement for a sustained, high change rate,
+with stable, predictable read latencies and small temporary increases in CPU/memory.
+This compared to index hierarchies, merging smaller real-time indices into larger, causing temporary hot-spots.
+
+When updating an indexed field, the document is read from the
+document store, the field is updated,
+and the full document is written back to the store.
+At this point, the change is searchable, and an ACK is returned to the client.
+Use attributes to avoid such document disk accesses
+and increase performance for partial updates.
+Find more details in feed performance.
+
+attribute
+
+Attribute fields are in-memory fields, see attributes.
+This makes updates inexpensive and fast.
+Attribute data is periodically flushed, see attribute-flush.
+Note that operations are persisted to the Transaction Log Service (TLS),
+in the rare case of a power failure or unclean shutdown,
+the operations are synced from the TLS.
+
+Note there is no transactional support for updates across fields.
+To support high rate, there is no coordination between threads - example:
+
+{
+"update" : "id:namespace:doctype::1",
+"fields" : {
+"firstName" : { "assign" : "John" },
+"lastName" : { "assign" : "Smith" }
+}
+}
+
+Above, the attributes firstName and lastName are updated in the same operation from the client,
+whereas the update in the search core is non-transactional.
+This is a throughput vs consistency tradeoff that enables the extreme update rates
+without being a practical limitation for many applications.
+More details in attributes.
+
+Updating multivalue attributes (arrays, maps, sets, tensors)
+means reading the current value, making the update and writing it back:
+
+Array of primitive types,
+weightedsets and
+tensors are in memory and therefore fast,
+see attribute data structures for performance considerations.
+
+If the attribute field is an array of struct or
+map,
+values are written in the document store and update rates are hence lower -
+refer to 
+#10892 updates of array of map/struct.
+
+Query execution time can be improved by adding an in-memory B-tree posting list structure using
+fast-search.
+This increases work when updating,
+as both the value and the posting list is updated and hence decreases update throughput.
+
+See sizing-feeding
+for how to ensure an attribute is in memory on all nodes with a replica (searchable-copies or fast-access).
+
+summary
+
+An update to the document store
+is read the current version, modify and write back a new blob.
+Refer to document summaries.
+
+Attribute fields that are also in summary get their values from the memory structures,
+not the document store.
+Use summary class
+with attributes only for applications with high write/query rates using memory only.
+
+## Further reading
+
+reads and writes - functional overview of the Document API
+
+sizing-feeding - troubleshooting
+
+attributes - to understand all aspects of attributes
+
+proton - this should have the full write pipeline, go here for this
+
+parent-child - how to use parent attributes for even higher update rates

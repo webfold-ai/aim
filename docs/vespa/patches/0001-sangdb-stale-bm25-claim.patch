@@ -1,0 +1,37 @@
+diff --git a/src/vector.rs b/src/vector.rs
+index 1ac036b9..4ce5c68b 100644
+--- a/src/vector.rs
++++ b/src/vector.rs
+@@ -257,10 +257,16 @@ pub const RRF_DAMPING: f32 = 60.0;
+ /// read as one.
+ ///
+ /// `sangdb` already serves both halves: [`VectorCollection`] is the dense read and
+-/// `PostingIndex::search` (BM25/membership, worn as Meilisearch by `super::meili`) is the
+-/// sparse one. They were never fused, so a caller had to pick an engine per query.
++/// [`super::PostingIndex::search`] is the sparse one. They were never fused, so a caller had
++/// to pick an engine per query.
+ ///
+-/// **Why rank and never score.** BM25's score and a cosine similarity live on incomparable
++/// [`super::PostingIndex::search`] returns MEMBERSHIP (which ids contain a token), not a
++/// scored ranking, so the sparse caller of [`rrf`] must rank the list itself; the scored BM25
++/// face lives in `memoryfold::Fusion` and `lexigraph-core::index`, not here. The earlier
++/// `super::meili` reference in this comment pointed at a module that is commented out of
++/// `lib.rs` and is not compiled.
++///
++/// **Why rank and never score.** A lexical score and a cosine similarity live on incomparable
+ /// scales; a weighted sum of the two is a summary statistic carrying no warrant from either
+ /// side. That is the same defect the dispatch algebra names twice — `ub_rank_is_not_score_rank`
+ /// on a bound's ORDER, `point_estimate_can_misdispatch` on its SUMMARY. RRF reads only the
+diff --git a/src/lib.rs b/src/lib.rs
+index b2e2cf6b..1a18887f 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -14,7 +14,7 @@
+ //! |------|-------------|---------|----------------|--------|
+ //! | **row**     | Seed       | `key → canonical value`        | rocksdb·sqlite·postgres·valkey·clickhouse·iceberg·vortex·garage·rustfs | proven |
+ //! | **column**  | foldKey    | `GROUP BY`, incremental+exact  | clickhouse·datafusion·spark·polars·hadoop | **51–517× vs DuckDB** |
+-//! | **posting** | membership | `WHERE`/`LIKE`/BM25 scan       | meilisearch·opensearch·elasticsearch | **4× vs regex** |
++//! | **posting** | membership | `WHERE`/`LIKE`/membership scan (scored BM25 lives in `memoryfold`, not here) | meilisearch·opensearch·elasticsearch | **4× vs regex** |
+ //! | **vector**  | resonance  | multi-table LSH (ANN, [`lsh::LshIndex`])       | qdrant | proven, on `CosineRecall`/`LSHRecall` (`origin/main`, `a314479`) |
+ //! | **edge**    | predicate  | reachability / ACL             | spicedb | proven |
+ //!

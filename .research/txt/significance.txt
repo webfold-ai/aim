@@ -1,0 +1,912 @@
+Significance Model | Vespa Documentation
+
+Vespa basics
+
+Deploy an application
+
+Vespa applications
+
+Schemas
+
+Writing
+
+Querying
+
+Ranking
+
+Operations
+
+What's more
+
+Learn more
+
+Vespa overview
+
+Getting help from LLMs
+
+Features
+
+Tutorials and use cases
+
+Frequently asked questions
+
+Glossary
+
+Releases
+
+Tenants, apps and instances
+
+Migrating to Vespa Cloud
+
+Migrating from ElasticSearch
+
+About this documentation
+
+Contributing to Vespa
+
+Applications and components
+
+Developer guide
+
+IDE support
+
+Deployment
+
+.vespaignore files
+
+Containers
+
+Components
+
+Searchers
+
+Document processors
+
+Request handlers
+
+Result renderers
+
+Dependency injection
+
+Configuring components
+
+Chaining
+
+Inspecting structured data in a Searcher
+
+Developing web services
+
+Unit testing
+
+System testing
+
+The config system
+
+Request-response processing
+
+Bundles
+
+Using ZooKeeper
+
+Http servers and filters
+
+Using pluggable frameworks
+
+Java config API
+
+Schemas and documents
+
+Documents
+
+Inheritance in schemas
+
+Concrete document types
+
+Parent-child relationships
+
+Structs
+
+Predicate fields
+
+Exposing schema information
+
+Reading and writing
+
+Reads and writes
+
+/document/v1
+
+Indexing
+
+Index bootstrap
+
+Visiting
+
+Document API
+
+Partial updates
+
+Batch delete
+
+Feed block
+
+Document routing
+
+Indexing paged vectors
+
+Querying
+
+The query api
+
+The YQL query language
+
+Grouping and aggregation
+
+Query profiles
+
+An intro to vector search
+
+Nearest neighbor search
+
+Approximate nearest neighbor search
+
+Nearest neighbor search guide
+
+Text matching
+
+Searching multivalue fields
+
+Geo search
+
+Document summaries
+
+Result diversity
+
+Federation
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking introduction
+
+Ranking expressions and features
+
+Multivalue query operators
+
+Tensor user guide
+
+Tensor examples
+
+Phased ranking
+
+Using TensorFlow models
+
+Using ONNX models
+
+Using XGBoost models
+
+Using LightGBM models
+
+Wand: Accelerated OR search
+
+The BM25 rank feature
+
+The nativeRank rank feature
+
+Cross-encoder transformer ranking
+
+Searcher re-ranking
+
+Significance model
+
+Stateless model evaluation
+
+RAG and embedding
+
+RAG in Vespa
+
+Working with chunks
+
+Embedding
+
+Binarizing vectors
+
+LLMs in Vespa
+
+Using local LLMs
+
+Using external LLMs
+
+Document enrichment with LLMs
+
+Model hub
+
+Linguistics and text processing
+
+Linguistics
+
+Linguistics Overview
+
+Default (OpenNLP) linguistics
+
+Lucene linguistics
+
+Custom linguistics
+
+Query rewriting
+
+Troubleshooting character encoding
+
+Content and elasticity
+
+Content clusters
+
+Content nodes and states
+
+Elasticity
+
+Document attributes
+
+Consistency Model
+
+Distribution algorithm
+
+Buckets
+
+Performance
+
+Performance overview
+
+Practical performance guide
+
+Serving sizing guide
+
+Feed sizing guide
+
+Node resources
+
+Instance types
+
+AWS instance types
+
+GCP instance types
+
+Azure instance types
+
+Topology and resizing
+
+Streaming search
+
+Benchmarking
+
+Benchmarking using Vespa Cloud
+
+Memory visualizer
+
+Profiling
+
+Container tuning
+
+Rate-limiting queries
+
+Graceful degradation
+
+Caches
+
+HTTP performance testing
+
+HTTP/2
+
+Feature tuning
+
+Valgrind
+
+Operations
+
+Quota
+
+Environments
+
+Zones
+
+Availability Zones
+
+Production deployment
+
+Deployment variants
+
+Automated deployments
+
+Autoscaling
+
+Enclave: Bring your own cloud
+
+Enclave
+
+AWS getting started
+
+AWS architecture
+
+Azure getting started
+
+Azure architecture
+
+GCP getting started
+
+GCP architecture
+
+Log archive
+
+Operations
+
+Reindexing
+
+Reindexing on Vespa Cloud
+
+Data management and backup
+
+Cloning applications and data
+
+Monitoring
+
+Metrics
+
+Telemetry export
+
+Notifications
+
+Support
+
+Login Help
+
+Single Sign-On (SSO) Setup
+
+Deployment patterns
+
+Private endpoints
+
+Endpoint routing
+
+Access logging
+
+Artifact archive
+
+Archive guide
+
+Archive Guide AWS
+
+Archive Guide GCP
+
+Archive Guide Azure
+
+Deleting applications
+
+Self-managed
+
+Admin procedures
+
+Multinode Systems
+
+Files, Processes, Ports, Environment
+
+Node Setup
+
+Build and install
+
+Monitoring
+
+Content node recovery
+
+Configuration Servers
+
+Live Vespa upgrade procedure
+
+Config Sentinel
+
+Config Proxy
+
+Docker Containers
+
+Docker Containers GPU setup
+
+CPU Support
+
+Service Location Broker
+
+Change from attribute to index procedure
+
+Container
+
+Sizing examples
+
+Vespa Support CLI
+
+Kubernetes
+
+Introduction
+
+Operations
+
+Overview
+
+Installation
+
+Permissions
+
+Pod Lifecycle
+
+Production Serving
+
+Vespa Upgrades
+
+Resource Scaling
+
+Delete a VespaSet
+
+Configuration
+
+Overview
+
+Configure Local Storage Type
+
+Configure Log Collections
+
+Configure External Access Layer
+
+Configure Custom Overrides
+
+Configure TLS Encryption with CertManager
+
+Configure Monitoring
+
+Reference
+
+Overview
+
+VespaSet CRD
+
+Helm Chart Reference
+
+Security
+
+Security overview
+
+Security Guide
+
+Host Images
+
+Secret Store
+
+Cloudflare Workers
+
+Security Whitepaper
+
+Securing a Vespa installation
+
+mTLS
+
+Clients
+
+Command line client (Vespa CLI)
+
+Python client (pyVespa)
+
+Java feed client
+
+HTTP best practices
+
+Modules
+
+E-commerce
+
+Multi-Currency Pricing
+
+Saved Search Notifications
+
+Using Features Together
+
+Reference
+
+APIs
+
+APIs overview
+
+The query API
+
+/document/v1 API
+
+/state/v1 API
+
+/application/v2 API (deployment)
+
+/application/v2/tenant API
+
+/config/v2 API
+
+/cluster/v2 API
+
+/metrics/v1 API
+
+/metrics/v2 API
+
+/prometheus/v1 API
+
+Applications and components
+
+Application packages
+
+services.xml
+
+services.xml
+
+services.xml - admin
+
+services.xml - container
+
+services.xml - content
+
+services.xml - docproc
+
+services.xml - http
+
+services.xml - processing
+
+services.xml - search
+
+deployment.xml
+
+hosts.xml
+
+validation-overrides.xml
+
+Components
+
+Configuration files
+
+System test
+
+System test (Java)
+
+Production test
+
+Schemas and documents
+
+Schemas
+
+Document JSON format
+
+Document field path language
+
+Reading and writing
+
+Indexing language
+
+Document selector language
+
+Querying
+
+The YQL query language
+
+The simple query language
+
+Select
+
+Grouping
+
+Sorting
+
+Query profiles
+
+Semantic rules
+
+The default result format
+
+The page result format
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking expressions
+
+Tensor evaluation
+
+Rank features
+
+nativeRank
+
+String segment match
+
+Rank feature configuration
+
+Rank types
+
+Model files
+
+Constant tensors
+
+RAG and embedding
+
+Chunking
+
+Embedding
+
+Operations
+
+Health checks
+
+Log files
+
+Tools
+
+Metrics
+
+Metrics
+
+Default metric set
+
+Vespa metric set
+
+Metric units
+
+Container metrics
+
+Distributor metrics
+
+Search node metrics
+
+Storage metrics
+
+Configserver metrics
+
+Logd metrics
+
+Node Admin metrics
+
+Slobrok metrics
+
+Cluster controller metrics
+
+Sentinel metrics
+
+Self-managed
+
+Tools
+
+Security
+
+Mtls
+
+Clients
+
+Vespa CLI
+
+vespa
+
+vespa activate
+
+vespa auth
+
+vespa clone
+
+vespa config
+
+vespa curl
+
+vespa deploy
+
+vespa destroy
+
+vespa document
+
+vespa feed
+
+vespa fetch
+
+vespa inspect
+
+vespa log
+
+vespa prepare
+
+vespa prod
+
+vespa query
+
+vespa status
+
+vespa test
+
+vespa version
+
+vespa visit
+
+Release notes
+
+Vespa 7
+
+Vespa 8
+
+Vespa 9 (upcoming)
+
+## Significance Model
+
+Significance is a measure of how rare a term is in a collection of documents.
+Rare terms like "neurotransmitter" are weighted higher during ranking than common terms like "the".
+Significance is often calculated as the inverse document frequency (IDF):
+
+\[IDF(t, N) = log(\frac{N}{n_t})\]
+
+where:
+
+\(N\) is the total number of documents in the collection
+
+\(n_t\) is the number of documents containing the term \(t\)
+
+Variations of IDF are used in bm25 and nativeRank.
+
+Significance model provides the data necessary to calculate IDF, i.e. \(n_t\) for each term and \(N\) for the document collection.
+We distinguish between local and global significance models.
+A local model is node-specific and a global model is shared across nodes.
+
+## Local significance model
+
+For string fields indexed with bm25 or nativeRank,
+Vespa creates a local significance model on each content node from the documents it contains.
+For each query term, the document frequency is computed by aggregating the per-field document frequencies across all fields being searched.
+
+Different nodes can have different significance values for the same term.
+In large collections, this difference is usually small and doesn’t affect ranking quality.
+
+One issue with the local models is that ranking is non-deterministic in the following cases:
+
+When new documents are added, local models on affected content nodes are updated.
+
+When the content cluster redistributes documents across nodes, e.g. adding, removing nodes for scaling and failure recovery, the models change on the nodes involved.
+
+When using grouped distribution,
+queries can return different results depending on which group processes them.
+
+Another issue is that local significance models are not available in streaming search
+because inverted indexes are not constructed so IDF values can't be extracted.
+All significance values are set to 1, which is the default value for unknown terms.
+The lack of significance values may degrade the ranking quality.
+
+A global significance model addresses these issues.
+
+## Global significance model
+
+In a global significance model, significance values are shared across nodes and don’t change when new documents are added. There are two ways to provide a global model:
+
+Include significance values in a query.
+
+Set significance values in a searcher.
+
+Specify models in services.xml.
+
+## Significance values in a query
+
+Document frequency and document count can be specified in YQL, e.g.:
+
+select * from example where content contains ({documentFrequency: {frequency: 13, count: 101}}"colors")
+
+Alternatively, significance values can be specified in YQL directly and used instead of computed IDF values, e.g.:
+
+select * from example where content contains ({significance:0.9}"neurotransmitter")
+
+## Significance values in a searcher
+
+Document frequency and significance values can be also set in a custom searcher:
+
+private void setDocumentFrequency(WordItem item, long frequency, long numDocuments) {
+var word = item.getWord();
+word.setDocumentFrequency(new DocumentFrequency(frequency, numDocuments));
+}
+
+private void setSignificance(WordItem item, float significance) {
+var word = item.getWord();
+word.setSignificance(significance);
+}
+
+## Significance models in services.xml
+
+significance element in services.xml specifies one or more models:
+
+<container version="1.0">
+<search>
+<significance>
+<model model-id="significance-en-wikipedia-v1"/>
+<model url="https://some/uri/mymodel.multilingual.json" />
+<model path="models/mymodel.no.json.zst" />
+</significance>
+</search>
+</container>
+
+Vespa Cloud users have access to pre-built models, identified by model-id.
+In addition, all users can specify their own models by providing a url to an external resource or a path to a model file within the application package.
+Vespa provides a command line tool to generate model files from documents.
+The order in which the models are specified determines the model precedence, see model resolution for details.
+
+In addition to adding models in services.xml,
+the significance feature must be enabled in the rank-profile section of the schema, e.g.
+
+schema example {
+document example {
+field content type string {
+indexing: index | summary
+index: enable-bm25
+}
+}
+
+rank-profile default {
+significance {
+use-model: true
+}
+}
+}
+
+The model will be applied to all query terms except those that already have significance values from the query.
+
+Specifying significance models in services.xml is available in Vespa as of version 8.426.8.
+
+## Significance model file
+
+The significance model file is a JSON file that contains term document frequencies and document count for one or more languages, e.g.
+
+{
+"version": 1,
+"id": "wikipedia",
+"description": "Some optional description",
+"languages": {
+"en": {
+"description": "Some optional description for English model",
+"document-count": 1000,
+"document-frequencies": {
+"and": 500,
+"car": 100,
+...
+}
+},
+"no": {
+"description": "Some optional description for Norwegian model",
+"document-count": 800,
+"document-frequencies": {
+"bil": 80,
+"og": 400,
+...
+}
+}
+}
+}
+
+A significance model file can be compressed with zstandard
+when included in the application package or made available via a URL.
+
+Vespa provides a CLI tool for generating significance model files from Vespa documents.
+The tool uses the same linguistic module as query processing to extract tokens and their document frequencies.
+The CLI can also export local significance models from content nodes to an intermediate file format and merge these intermediate files into a single file, which can then be converted into a global significance model file.
+
+## Model resolution
+
+Model resolution selects a model from the models specified in services.xml based on the language of the query.
+The language can be either explicitly tagged or implicitly detected.
+
+The resolution logic is as follows:
+
+When language is explicitly tagged
+
+Select the last specified model that has the tagged language.
+Fail if none are available.
+
+If the language is tagged as “un” (unknown), select the model for “un” first, fall back to “en” (English).
+Fail if none are available.
+
+When language is implicitly detected
+
+Select the last specified model with the detected language. If not available, try “un” and then “en” languages.
+Fail if none are available.

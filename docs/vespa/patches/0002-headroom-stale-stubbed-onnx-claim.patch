@@ -1,0 +1,26 @@
+diff --git a/headroom/crates/headroom-core/src/relevance/hybrid.rs b/headroom/crates/headroom-core/src/relevance/hybrid.rs
+index 7a253b41..b5a87735 100644
+--- a/headroom/crates/headroom-core/src/relevance/hybrid.rs
++++ b/headroom/crates/headroom-core/src/relevance/hybrid.rs
+@@ -13,9 +13,9 @@
+ //!
+ //! # Graceful BM25 fallback
+ //!
+-//! When the embedding scorer reports `is_available() == false` (which
+-//! is currently always — the Rust ONNX backend is stubbed), the hybrid
+-//! scorer falls back to **BM25 with a small score boost**:
++//! When the embedding scorer reports `is_available() == false` (the `ml` feature is off, or
++//! model construction failed offline), the hybrid scorer falls back to **BM25 with a small
++//! score boost**:
+ //!
+ //! - Items with any matched term get `score >= 0.3`.
+ //! - Items with two or more matched terms get `+0.2`, capped at 1.0.
+@@ -27,7 +27,7 @@
+ //! understanding. Pinned to Python's `score`/`score_batch` boost
+ //! rules.
+ //!
+-//! When the real ONNX `EmbeddingScorer` lands, this module needs zero
++//! When the real `EmbeddingScorer` is constructed, this module needs zero
+ //! changes — the fallback path automatically goes dormant the moment
+ //! `embedding.is_available()` flips to `true`.
+ 

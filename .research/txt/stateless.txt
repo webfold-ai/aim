@@ -1,0 +1,998 @@
+Stateless Model Evaluation | Vespa Documentation
+
+Vespa basics
+
+Deploy an application
+
+Vespa applications
+
+Schemas
+
+Writing
+
+Querying
+
+Ranking
+
+Operations
+
+What's more
+
+Learn more
+
+Vespa overview
+
+Getting help from LLMs
+
+Features
+
+Tutorials and use cases
+
+Frequently asked questions
+
+Glossary
+
+Releases
+
+Tenants, apps and instances
+
+Migrating to Vespa Cloud
+
+Migrating from ElasticSearch
+
+About this documentation
+
+Contributing to Vespa
+
+Applications and components
+
+Developer guide
+
+IDE support
+
+Deployment
+
+.vespaignore files
+
+Containers
+
+Components
+
+Searchers
+
+Document processors
+
+Request handlers
+
+Result renderers
+
+Dependency injection
+
+Configuring components
+
+Chaining
+
+Inspecting structured data in a Searcher
+
+Developing web services
+
+Unit testing
+
+System testing
+
+The config system
+
+Request-response processing
+
+Bundles
+
+Using ZooKeeper
+
+Http servers and filters
+
+Using pluggable frameworks
+
+Java config API
+
+Schemas and documents
+
+Documents
+
+Inheritance in schemas
+
+Concrete document types
+
+Parent-child relationships
+
+Structs
+
+Predicate fields
+
+Exposing schema information
+
+Reading and writing
+
+Reads and writes
+
+/document/v1
+
+Indexing
+
+Index bootstrap
+
+Visiting
+
+Document API
+
+Partial updates
+
+Batch delete
+
+Feed block
+
+Document routing
+
+Indexing paged vectors
+
+Querying
+
+The query api
+
+The YQL query language
+
+Grouping and aggregation
+
+Query profiles
+
+An intro to vector search
+
+Nearest neighbor search
+
+Approximate nearest neighbor search
+
+Nearest neighbor search guide
+
+Text matching
+
+Searching multivalue fields
+
+Geo search
+
+Document summaries
+
+Result diversity
+
+Federation
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking introduction
+
+Ranking expressions and features
+
+Multivalue query operators
+
+Tensor user guide
+
+Tensor examples
+
+Phased ranking
+
+Using TensorFlow models
+
+Using ONNX models
+
+Using XGBoost models
+
+Using LightGBM models
+
+Wand: Accelerated OR search
+
+The BM25 rank feature
+
+The nativeRank rank feature
+
+Cross-encoder transformer ranking
+
+Searcher re-ranking
+
+Significance model
+
+Stateless model evaluation
+
+RAG and embedding
+
+RAG in Vespa
+
+Working with chunks
+
+Embedding
+
+Binarizing vectors
+
+LLMs in Vespa
+
+Using local LLMs
+
+Using external LLMs
+
+Document enrichment with LLMs
+
+Model hub
+
+Linguistics and text processing
+
+Linguistics
+
+Linguistics Overview
+
+Default (OpenNLP) linguistics
+
+Lucene linguistics
+
+Custom linguistics
+
+Query rewriting
+
+Troubleshooting character encoding
+
+Content and elasticity
+
+Content clusters
+
+Content nodes and states
+
+Elasticity
+
+Document attributes
+
+Consistency Model
+
+Distribution algorithm
+
+Buckets
+
+Performance
+
+Performance overview
+
+Practical performance guide
+
+Serving sizing guide
+
+Feed sizing guide
+
+Node resources
+
+Instance types
+
+AWS instance types
+
+GCP instance types
+
+Azure instance types
+
+Topology and resizing
+
+Streaming search
+
+Benchmarking
+
+Benchmarking using Vespa Cloud
+
+Memory visualizer
+
+Profiling
+
+Container tuning
+
+Rate-limiting queries
+
+Graceful degradation
+
+Caches
+
+HTTP performance testing
+
+HTTP/2
+
+Feature tuning
+
+Valgrind
+
+Operations
+
+Quota
+
+Environments
+
+Zones
+
+Availability Zones
+
+Production deployment
+
+Deployment variants
+
+Automated deployments
+
+Autoscaling
+
+Enclave: Bring your own cloud
+
+Enclave
+
+AWS getting started
+
+AWS architecture
+
+Azure getting started
+
+Azure architecture
+
+GCP getting started
+
+GCP architecture
+
+Log archive
+
+Operations
+
+Reindexing
+
+Reindexing on Vespa Cloud
+
+Data management and backup
+
+Cloning applications and data
+
+Monitoring
+
+Metrics
+
+Telemetry export
+
+Notifications
+
+Support
+
+Login Help
+
+Single Sign-On (SSO) Setup
+
+Deployment patterns
+
+Private endpoints
+
+Endpoint routing
+
+Access logging
+
+Artifact archive
+
+Archive guide
+
+Archive Guide AWS
+
+Archive Guide GCP
+
+Archive Guide Azure
+
+Deleting applications
+
+Self-managed
+
+Admin procedures
+
+Multinode Systems
+
+Files, Processes, Ports, Environment
+
+Node Setup
+
+Build and install
+
+Monitoring
+
+Content node recovery
+
+Configuration Servers
+
+Live Vespa upgrade procedure
+
+Config Sentinel
+
+Config Proxy
+
+Docker Containers
+
+Docker Containers GPU setup
+
+CPU Support
+
+Service Location Broker
+
+Change from attribute to index procedure
+
+Container
+
+Sizing examples
+
+Vespa Support CLI
+
+Kubernetes
+
+Introduction
+
+Operations
+
+Overview
+
+Installation
+
+Permissions
+
+Pod Lifecycle
+
+Production Serving
+
+Vespa Upgrades
+
+Resource Scaling
+
+Delete a VespaSet
+
+Configuration
+
+Overview
+
+Configure Local Storage Type
+
+Configure Log Collections
+
+Configure External Access Layer
+
+Configure Custom Overrides
+
+Configure TLS Encryption with CertManager
+
+Configure Monitoring
+
+Reference
+
+Overview
+
+VespaSet CRD
+
+Helm Chart Reference
+
+Security
+
+Security overview
+
+Security Guide
+
+Host Images
+
+Secret Store
+
+Cloudflare Workers
+
+Security Whitepaper
+
+Securing a Vespa installation
+
+mTLS
+
+Clients
+
+Command line client (Vespa CLI)
+
+Python client (pyVespa)
+
+Java feed client
+
+HTTP best practices
+
+Modules
+
+E-commerce
+
+Multi-Currency Pricing
+
+Saved Search Notifications
+
+Using Features Together
+
+Reference
+
+APIs
+
+APIs overview
+
+The query API
+
+/document/v1 API
+
+/state/v1 API
+
+/application/v2 API (deployment)
+
+/application/v2/tenant API
+
+/config/v2 API
+
+/cluster/v2 API
+
+/metrics/v1 API
+
+/metrics/v2 API
+
+/prometheus/v1 API
+
+Applications and components
+
+Application packages
+
+services.xml
+
+services.xml
+
+services.xml - admin
+
+services.xml - container
+
+services.xml - content
+
+services.xml - docproc
+
+services.xml - http
+
+services.xml - processing
+
+services.xml - search
+
+deployment.xml
+
+hosts.xml
+
+validation-overrides.xml
+
+Components
+
+Configuration files
+
+System test
+
+System test (Java)
+
+Production test
+
+Schemas and documents
+
+Schemas
+
+Document JSON format
+
+Document field path language
+
+Reading and writing
+
+Indexing language
+
+Document selector language
+
+Querying
+
+The YQL query language
+
+The simple query language
+
+Select
+
+Grouping
+
+Sorting
+
+Query profiles
+
+Semantic rules
+
+The default result format
+
+The page result format
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking expressions
+
+Tensor evaluation
+
+Rank features
+
+nativeRank
+
+String segment match
+
+Rank feature configuration
+
+Rank types
+
+Model files
+
+Constant tensors
+
+RAG and embedding
+
+Chunking
+
+Embedding
+
+Operations
+
+Health checks
+
+Log files
+
+Tools
+
+Metrics
+
+Metrics
+
+Default metric set
+
+Vespa metric set
+
+Metric units
+
+Container metrics
+
+Distributor metrics
+
+Search node metrics
+
+Storage metrics
+
+Configserver metrics
+
+Logd metrics
+
+Node Admin metrics
+
+Slobrok metrics
+
+Cluster controller metrics
+
+Sentinel metrics
+
+Self-managed
+
+Tools
+
+Security
+
+Mtls
+
+Clients
+
+Vespa CLI
+
+vespa
+
+vespa activate
+
+vespa auth
+
+vespa clone
+
+vespa config
+
+vespa curl
+
+vespa deploy
+
+vespa destroy
+
+vespa document
+
+vespa feed
+
+vespa fetch
+
+vespa inspect
+
+vespa log
+
+vespa prepare
+
+vespa prod
+
+vespa query
+
+vespa status
+
+vespa test
+
+vespa version
+
+vespa visit
+
+Release notes
+
+Vespa 7
+
+Vespa 8
+
+Vespa 9 (upcoming)
+
+## Stateless Model Evaluation
+
+Vespa's speciality is evaluating machine-learned models quickly over large numbers of data points.
+However, it can also be used to evaluate models once on request in stateless containers.
+By enabling a feature in services.xml,
+all machine-learned models -
+TensorFlow,
+Onnx,
+XGBoost,
+LightGBM and
+Vespa stateless models -
+added to the models/ directory of the
+application package,
+are made available through both a REST API and a Java API
+where you can compute inferences from your own code.
+
+An example application package can be found at in the
+
+model-evaluation system test.
+
+## The model evaluation tag
+
+To enable both the REST API and the Java API, add the model-evaluation tag
+inside the container clusters where
+it is needed in services.xml:
+
+<container>
+...
+<model-evaluation/>
+...
+</container>
+
+The model-evaluation section can optionally contain inference session options for
+ONNX models. See ONNX inference options.
+
+## Model inference using the REST API
+
+The simplest way to evaluate the model is to use the REST API.
+After enabling it as above, a new API path is made available:
+/model-evaluation/v1/.
+To discover and find information about the models
+(including expected input parameters to the model) in your application package,
+simply follow the links from this root.
+To evaluate a model add /eval to the query path:
+
+http://host:port/model-evaluation/v1/<model-name>/<function>/eval?<param1=...>&...
+
+Here <model-name> signifies which model to evaluate as you can deploy
+multiple models in your application package.
+The <function> specifies
+which signature and output to evaluate as a model might have multiple
+signatures and outputs you can evaluate.
+If a model only has one function, this can be omitted.
+Inputs to the model are specified as query parameters for GET requests,
+and they can also be in the body part of the request for POST requests.
+The expected format for input parameters are tensors as specified
+with the literal form.
+
+See the
+
+model-inference sample app for an example of this.
+
+## Model evaluation REST API parameters
+
+Model evaluation requests accepts these request parameters:
+
+Parameter
+Type
+Description
+
+format.tensors
+String
+
+Controls how tensors are rendered in the result.
+
+Value
+Description
+
+short
+
+Default. Render the tensor value in a JSON object having two keys, "type" containing the value,
+and "cells"/"blocks"/"values" (depending on the type) containing the tensor content.
+
+Render the tensor content in the type-appropriate short form.
+
+long
+
+Render the tensor value in a JSON object having two keys, "type" containing the value,
+and "cells" containing the tensor content.
+
+Render the tensor content in the general verbose form.
+
+short-value
+
+Render the tensor content directly as a JSON value.
+
+Render the tensor content in the type-appropriate short form.
+
+long-value
+
+Render the tensor content directly as a JSON value.
+
+Render the tensor content in the general verbose form.
+
+string
+
+Render the tensor content as a string on the appropriate literal short form.
+
+string-long
+
+Render the tensor content as a string on the general literal form.
+
+## Model inference using Java
+
+While the REST API gives a basic interface to run model inference,
+the Java interface offers far more control
+allowing you to for instance implement custom input and output formats.
+
+First, add the following dependency in pom.xml:
+
+<dependency>
+<groupId>com.yahoo.vespa</groupId>
+<artifactId>container</artifactId>
+<scope>provided</scope>
+</dependency>
+
+(Or, if you want the minimal dependency,
+depend on model-evaluation instead of container.)
+
+With the dependency above and the model-evaluation element
+added to services.xml,
+you can now have your Java component that should evaluate models
+take a ai.vespa.models.evaluation.ModelsEvaluator
+(see 
+ModelsEvaluator.java) instance as a constructor argument
+(Vespa will automatically inject it).
+
+Use the ModelsEvaluator API (from any thread) to make inferences. Sample code:
+
+import ai.vespa.models.evaluation.ModelsEvaluator;
+import ai.vespa.models.evaluation.FunctionEvaluator;
+import com.yahoo.tensor.Tensor;
+
+// ...
+
+// Create evaluator
+FunctionEvaluator evaluator = modelsEvaluator.evaluatorOf("myModel", "mySignature", "myOutput"); // Unambiguous args may be skipped
+
+// Get model inputs for instance from query (here we just construct a sample tensor)
+Tensor.Builder b = Tensor.Builder.of(new TensorType.Builder().indexed("d0", 3));
+b.cell(0.1, 0);
+b.cell(0.2, 0);
+b.cell(0.3, 0);
+Tensor input = b.build();
+
+// Bind inputs to the evaluator
+evaluator.bind("myInput", input);
+
+// Evaluate model. Note: Evaluator must be discarded after a single use
+Tensor result = evaluator.evaluate());
+
+// Do something with the result
+
+The 
+model-inference sample app also has an example of this.
+
+## Unit testing model evaluation in Java
+
+When developing your application it can be helpful to unit test your
+models and/or your searchers and document processors during development. Vespa
+provides a ModelsEvaluatorTester which can be constructed from the
+contents of your "models" directory. This allows for testing that the model
+works as expected in context of Vespa, and that your searcher or document
+processor gets the correct results from your models.
+
+The following dependency is needed in pom.xml:
+
+<dependency>
+<groupId>com.yahoo.vespa</groupId>
+<artifactId>container-test</artifactId>
+<scope>test</scope>
+</dependency>
+
+With this you can construct a testable ModelsEvaluator:
+
+import com.yahoo.vespa.model.container.ml.ModelsEvaluatorTester;
+
+public class ModelsTest {
+@Test
+public void testModels() {
+ModelsEvaluator modelsEvaluator = ModelsEvaluatorTester.create("src/main/application/models");
+
+// Test the modelsEvaluator directly or construct a searcher and pass it in
+
+}
+}
+
+The ModelsEvaluator object that is returned contains all models
+found under the directory pass in. Note that this should only be used in unit
+testing.
+
+The 
+model-inference sample app uses this for testing handlers, searchers, and document
+processors.
+
+## ONNX inference options
+
+ONNX models are evaluated using ONNX Runtime.
+Vespa provides the following options to tune inference:
+
+<model-evaluation>
+<onnx>
+<models>
+<model name="reranker_margin_loss_v4">
+<intraop-threads>[number]</intraop-threads>
+<interop-threads>[number]</interop-threads>
+<execution-mode>parallel | sequential</execution-mode>
+<gpu-device>[number]</gpu-device>
+</model>
+</models>
+</onnx>
+</model-evaluation>
+
+Attribute
+Required
+Value
+Default
+Description
+
+intraop-threads
+optional
+number
+max(1, CPU count / 4)
+The number of threads available for running operations with
+multithreaded implementations.
+
+interop-threads
+optional
+number
+max(1, CPU count / 4) if execution mode parallel
+The number of threads available for running multiple operations in
+parallel. This is only applicable for parallel execution mode.
+
+execution-mode
+optional
+string
+sequential
+Controls how the operators of a graph are executed,
+either sequential or parallel.
+
+gpu-device
+optional
+number
+
+Set the GPU device number to use for computation, starting at 0, i.e.
+if your GPU is /dev/nvidia0 set this to 0. This must be an
+Nvidia CUDA-enabled GPU.
+
+Since stateless model evaluation is based on auto-discovery of models under the
+models directory in the application package, the above would only
+be needed for models that should not use the default settings, or should run on
+a GPU.

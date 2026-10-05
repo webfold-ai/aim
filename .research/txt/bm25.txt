@@ -1,0 +1,1089 @@
+The BM25 rank feature | Vespa Documentation
+
+Vespa basics
+
+Deploy an application
+
+Vespa applications
+
+Schemas
+
+Writing
+
+Querying
+
+Ranking
+
+Operations
+
+What's more
+
+Learn more
+
+Vespa overview
+
+Getting help from LLMs
+
+Features
+
+Tutorials and use cases
+
+Frequently asked questions
+
+Glossary
+
+Releases
+
+Tenants, apps and instances
+
+Migrating to Vespa Cloud
+
+Migrating from ElasticSearch
+
+About this documentation
+
+Contributing to Vespa
+
+Applications and components
+
+Developer guide
+
+IDE support
+
+Deployment
+
+.vespaignore files
+
+Containers
+
+Components
+
+Searchers
+
+Document processors
+
+Request handlers
+
+Result renderers
+
+Dependency injection
+
+Configuring components
+
+Chaining
+
+Inspecting structured data in a Searcher
+
+Developing web services
+
+Unit testing
+
+System testing
+
+The config system
+
+Request-response processing
+
+Bundles
+
+Using ZooKeeper
+
+Http servers and filters
+
+Using pluggable frameworks
+
+Java config API
+
+Schemas and documents
+
+Documents
+
+Inheritance in schemas
+
+Concrete document types
+
+Parent-child relationships
+
+Structs
+
+Predicate fields
+
+Exposing schema information
+
+Reading and writing
+
+Reads and writes
+
+/document/v1
+
+Indexing
+
+Index bootstrap
+
+Visiting
+
+Document API
+
+Partial updates
+
+Batch delete
+
+Feed block
+
+Document routing
+
+Indexing paged vectors
+
+Querying
+
+The query api
+
+The YQL query language
+
+Grouping and aggregation
+
+Query profiles
+
+An intro to vector search
+
+Nearest neighbor search
+
+Approximate nearest neighbor search
+
+Nearest neighbor search guide
+
+Text matching
+
+Searching multivalue fields
+
+Geo search
+
+Document summaries
+
+Result diversity
+
+Federation
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking introduction
+
+Ranking expressions and features
+
+Multivalue query operators
+
+Tensor user guide
+
+Tensor examples
+
+Phased ranking
+
+Using TensorFlow models
+
+Using ONNX models
+
+Using XGBoost models
+
+Using LightGBM models
+
+Wand: Accelerated OR search
+
+The BM25 rank feature
+
+The nativeRank rank feature
+
+Cross-encoder transformer ranking
+
+Searcher re-ranking
+
+Significance model
+
+Stateless model evaluation
+
+RAG and embedding
+
+RAG in Vespa
+
+Working with chunks
+
+Embedding
+
+Binarizing vectors
+
+LLMs in Vespa
+
+Using local LLMs
+
+Using external LLMs
+
+Document enrichment with LLMs
+
+Model hub
+
+Linguistics and text processing
+
+Linguistics
+
+Linguistics Overview
+
+Default (OpenNLP) linguistics
+
+Lucene linguistics
+
+Custom linguistics
+
+Query rewriting
+
+Troubleshooting character encoding
+
+Content and elasticity
+
+Content clusters
+
+Content nodes and states
+
+Elasticity
+
+Document attributes
+
+Consistency Model
+
+Distribution algorithm
+
+Buckets
+
+Performance
+
+Performance overview
+
+Practical performance guide
+
+Serving sizing guide
+
+Feed sizing guide
+
+Node resources
+
+Instance types
+
+AWS instance types
+
+GCP instance types
+
+Azure instance types
+
+Topology and resizing
+
+Streaming search
+
+Benchmarking
+
+Benchmarking using Vespa Cloud
+
+Memory visualizer
+
+Profiling
+
+Container tuning
+
+Rate-limiting queries
+
+Graceful degradation
+
+Caches
+
+HTTP performance testing
+
+HTTP/2
+
+Feature tuning
+
+Valgrind
+
+Operations
+
+Quota
+
+Environments
+
+Zones
+
+Availability Zones
+
+Production deployment
+
+Deployment variants
+
+Automated deployments
+
+Autoscaling
+
+Enclave: Bring your own cloud
+
+Enclave
+
+AWS getting started
+
+AWS architecture
+
+Azure getting started
+
+Azure architecture
+
+GCP getting started
+
+GCP architecture
+
+Log archive
+
+Operations
+
+Reindexing
+
+Reindexing on Vespa Cloud
+
+Data management and backup
+
+Cloning applications and data
+
+Monitoring
+
+Metrics
+
+Telemetry export
+
+Notifications
+
+Support
+
+Login Help
+
+Single Sign-On (SSO) Setup
+
+Deployment patterns
+
+Private endpoints
+
+Endpoint routing
+
+Access logging
+
+Artifact archive
+
+Archive guide
+
+Archive Guide AWS
+
+Archive Guide GCP
+
+Archive Guide Azure
+
+Deleting applications
+
+Self-managed
+
+Admin procedures
+
+Multinode Systems
+
+Files, Processes, Ports, Environment
+
+Node Setup
+
+Build and install
+
+Monitoring
+
+Content node recovery
+
+Configuration Servers
+
+Live Vespa upgrade procedure
+
+Config Sentinel
+
+Config Proxy
+
+Docker Containers
+
+Docker Containers GPU setup
+
+CPU Support
+
+Service Location Broker
+
+Change from attribute to index procedure
+
+Container
+
+Sizing examples
+
+Vespa Support CLI
+
+Kubernetes
+
+Introduction
+
+Operations
+
+Overview
+
+Installation
+
+Permissions
+
+Pod Lifecycle
+
+Production Serving
+
+Vespa Upgrades
+
+Resource Scaling
+
+Delete a VespaSet
+
+Configuration
+
+Overview
+
+Configure Local Storage Type
+
+Configure Log Collections
+
+Configure External Access Layer
+
+Configure Custom Overrides
+
+Configure TLS Encryption with CertManager
+
+Configure Monitoring
+
+Reference
+
+Overview
+
+VespaSet CRD
+
+Helm Chart Reference
+
+Security
+
+Security overview
+
+Security Guide
+
+Host Images
+
+Secret Store
+
+Cloudflare Workers
+
+Security Whitepaper
+
+Securing a Vespa installation
+
+mTLS
+
+Clients
+
+Command line client (Vespa CLI)
+
+Python client (pyVespa)
+
+Java feed client
+
+HTTP best practices
+
+Modules
+
+E-commerce
+
+Multi-Currency Pricing
+
+Saved Search Notifications
+
+Using Features Together
+
+Reference
+
+APIs
+
+APIs overview
+
+The query API
+
+/document/v1 API
+
+/state/v1 API
+
+/application/v2 API (deployment)
+
+/application/v2/tenant API
+
+/config/v2 API
+
+/cluster/v2 API
+
+/metrics/v1 API
+
+/metrics/v2 API
+
+/prometheus/v1 API
+
+Applications and components
+
+Application packages
+
+services.xml
+
+services.xml
+
+services.xml - admin
+
+services.xml - container
+
+services.xml - content
+
+services.xml - docproc
+
+services.xml - http
+
+services.xml - processing
+
+services.xml - search
+
+deployment.xml
+
+hosts.xml
+
+validation-overrides.xml
+
+Components
+
+Configuration files
+
+System test
+
+System test (Java)
+
+Production test
+
+Schemas and documents
+
+Schemas
+
+Document JSON format
+
+Document field path language
+
+Reading and writing
+
+Indexing language
+
+Document selector language
+
+Querying
+
+The YQL query language
+
+The simple query language
+
+Select
+
+Grouping
+
+Sorting
+
+Query profiles
+
+Semantic rules
+
+The default result format
+
+The page result format
+
+Page templates
+
+Filter intersections
+
+Ranking and inference
+
+Ranking expressions
+
+Tensor evaluation
+
+Rank features
+
+nativeRank
+
+String segment match
+
+Rank feature configuration
+
+Rank types
+
+Model files
+
+Constant tensors
+
+RAG and embedding
+
+Chunking
+
+Embedding
+
+Operations
+
+Health checks
+
+Log files
+
+Tools
+
+Metrics
+
+Metrics
+
+Default metric set
+
+Vespa metric set
+
+Metric units
+
+Container metrics
+
+Distributor metrics
+
+Search node metrics
+
+Storage metrics
+
+Configserver metrics
+
+Logd metrics
+
+Node Admin metrics
+
+Slobrok metrics
+
+Cluster controller metrics
+
+Sentinel metrics
+
+Self-managed
+
+Tools
+
+Security
+
+Mtls
+
+Clients
+
+Vespa CLI
+
+vespa
+
+vespa activate
+
+vespa auth
+
+vespa clone
+
+vespa config
+
+vespa curl
+
+vespa deploy
+
+vespa destroy
+
+vespa document
+
+vespa feed
+
+vespa fetch
+
+vespa inspect
+
+vespa log
+
+vespa prepare
+
+vespa prod
+
+vespa query
+
+vespa status
+
+vespa test
+
+vespa version
+
+vespa visit
+
+Release notes
+
+Vespa 7
+
+Vespa 8
+
+Vespa 9 (upcoming)
+
+## The BM25 rank feature
+
+The
+bm25 rank feature
+implements the
+Okapi BM25
+ranking function used to estimate the relevance of a text document given a search query.
+It is a pure text ranking feature which operates over an
+indexed string field.
+The feature is cheap to compute, about 3-4 times faster than
+nativeRank,
+while still providing a good rank score quality wise.
+It is a good candidate to use in a first phase ranking function when ranking text documents.
+
+## Ranking function
+
+The bm25 feature calculates a score for how good a query with terms
+
+q
+1
+
+,
+.
+.
+.
+,
+
+q
+n
+
+matches an indexed string field t in a document D.
+The score is calculated as follows:
+
+∑
+i
+n
+
+I
+D
+F
+
+(
+
+q
+i
+
+)
+
+⋅ 
+
+f
+(
+
+q
+i
+
+,
+D
+)
+⋅ 
+(
+
+k
+1
+
++
+1
+)
+
+f
+(
+
+q
+i
+
+,
+D
+)
++
+
+k
+1
+
+⋅ 
+(
+1
+-
+b
++
+b
+⋅ 
+
+f
+i
+e
+l
+d
+_
+l
+e
+n
+
+a
+v
+g
+_
+f
+i
+e
+l
+d
+_
+l
+e
+n
+
+)
+
+Where the components in the function are:
+
+I
+D
+F
+(
+
+q
+i
+
+)
+
+: The
+inverse document frequency
+(IDF) of query term i in field t. This is calculated as:
+
+l
+o
+g
+(
+1
++
+
+N
+-
+n
+(
+
+q
+i
+
+)
++
+0.5
+
+n
+(
+
+q
+i
+
+)
++
+0.5
+
+)
+
+N is the total number of documents on the content node.
+The local value BM25 uses in this case is exposed as the
+num_docs_indexed
+rank feature.
+
+n
+(
+
+q
+i
+
+)
+
+is the number of documents containing query term i for field t,
+which is calculated per index existing for that field.
+The max value among the indexes is used in the calculation,
+which typically comes from the largest disk index.
+
+As the IDF is calculated per content node and index, slight variations might occur.
+To use the same IDF across all content nodes, set it as the significance
+on each query term using annotations.
+
+f
+(
+
+q
+i
+
+,
+D
+)
+
+: The number of occurrences (term frequency) of query term i
+in the field t of document D.
+For multi-value fields we use the sum of occurrences over all elements.
+
+f
+i
+e
+l
+d
+_
+l
+e
+n
+
+: The field length (in number of words) of field t in document D.
+For multi-value fields we use the sum of field lengths over all elements.
+
+a
+v
+g
+_
+f
+i
+e
+l
+d
+_
+l
+e
+n
+
+: The average field length of field t among the documents on the content node.
+Can be configured using
+rank-properties.
+The actual index statistic is also available as the
+averageFieldLength(name)
+rank feature.
+
+k
+1
+
+: A parameter used to limit how much a single query term can affect the score for document D.
+With a higher value the score for a single term can continue to go up relatively more
+when more occurrences for that term exists. Default value is 1.2.
+Can be configured using
+rank-properties.
+
+b
+
+: A parameter used to control the effect of the field length of field t
+compared to the average field length. Default value is 0.75.
+Can be configured using
+rank-properties.
+
+## Example
+
+In the following example we have an indexed string field content,
+and a rank profile using the bm25 rank feature.
+Note that the field must be enabled for usage with the bm25 feature
+by setting the enable-bm25 flag in the
+index
+section of the field definition.
+
+schema example {
+document example {
+field content type string {
+indexing: index | summary
+index: enable-bm25
+}
+}
+rank-profile default {
+first-phase {
+expression {
+bm25(content)
+}
+}
+}
+}
+
+If the enable-bm25 flag is turned on after documents are
+already fed then proton performs
+a memory index flush
+followed by a disk index
+fusion to prepare the posting lists for use with bm25.
+
+Use the custom
+component state API on each content node and
+examine pending_urgent_flush to determine if the
+preparation is still ongoing:
+
+/state/v1/custom/component/documentdb/mydoctype/subdb/ready/index
+
+## Scoring labeled parts of the query
+
+bm25(content) sums the contribution of every query term searching content.
+When a query is built from several parts, it is often useful to score those parts separately.
+This is done by attaching a
+label
+to the query items, using the label annotation in
+YQL, and referring to that label from the rank profile:
+
+select * from example where
+({label:"must"}content contains "vespa") and
+({label:"nice"}(content contains "ranking" or content contains "relevance"))
+
+A label set on an operator enclosing others, as on the or above, is inherited by every term
+inside it, so a label can be given per clause instead of per term.
+
+The bm25(field: fieldname, label: label)
+rank feature scores only the terms carrying the given label:
+
+rank-profile labeled {
+first-phase {
+expression: bm25(field: content, label: must) + 0.5 * bm25(field: content, label: nice)
+}
+}
+
+## One score per label
+
+With many labels, or when the labels are not known when the schema is written,
+use bm25_for_labels(field) instead.
+It returns a tensor<float>(label{}) with one cell per label that scores in the field,
+holding the sum of the BM25 scores of that label's terms:
+
+rank-profile labels {
+inputs {
+query(label_weights) tensor<float>(label{})
+}
+first-phase {
+expression: sum(bm25_for_labels(content) * query(label_weights))
+}
+match-features {
+bm25_for_labels(content)
+}
+}
+
+For the query above, the match feature might be returned as:
+
+"bm25_for_labels(content)": {
+"type": "tensor<float>(label{})",
+"cells": {
+"must": 0.7568,
+"nice": 0.3213
+}
+}
+
+Other typical uses are reduce(bm25_for_labels(content), max, label) to rank by the best
+scoring labeled part, or feeding the tensor to a machine-learned model.
+A label only gets a cell when it actually scores, and terms without a label are not included at all,
+so reduce(bm25_for_labels(content), sum, label) equals bm25(content) only when
+every scoring term carries exactly one label.
+
+Note:
+A single label can be picked out with
+bm25_for_labels(content){label:must}, but bm25(field: content, label: must)
+is faster, as it does not compute the full tensor.
