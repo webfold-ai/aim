@@ -24,3 +24,6 @@ models/**/*.pth
 models/**/tokenizer.json
 # Training checkpoints (intermediate; only the merged final model matters)
 models/smollm2-pii/
+
+# Read-only upstream clones for the tantivy-analysis RESULT.md (never committed)
+ref/

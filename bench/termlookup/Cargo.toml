@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "termlookup"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+hashtrinity = { path = "/home/ctown/projects/hashtrinity", default-features = false }
+tantivy = { path = "../../ref/tantivy", default-features = false, features = ["mmap"] }
+
+[profile.release]
+debug = false
