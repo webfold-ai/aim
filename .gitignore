@@ -24,3 +24,9 @@ models/**/*.pth
 models/**/tokenizer.json
 # Training checkpoints (intermediate; only the merged final model matters)
 models/smollm2-pii/
+
+# firecracker-storage research scratch: downloaded upstream trees and API trees are
+# re-fetchable from RESULT.md section 2, so they are not committed.
+.research/fc/
+.research/tree.json
+.research/e2b-tree.json

@@ -1,0 +1,26 @@
+# fcstore-bench (SYNTHETIC, local filesystem, no VM involved)
+# image: 256 MiB generated in process, root .research/bench-data
+
+## chunk and store, against a single-chunk baseline
+chunk_size	chunks	stored_MiB	logical_MiB	ratio	MiB_per_s	baseline_MiB_per_s
+1048576	256	162.0	256.0	0.633	66	66
+65536	4096	160.1	256.0	0.625	39	0
+4096	65536	160.1	256.0	0.625	15	0
+
+## dedup ratio at 64 KiB chunks, against a unique-noise baseline
+image	logical_MiB	stored_MiB	ratio	baseline_ratio
+synthetic-disk	256.0	160.1	0.625	1.000
+unique-noise	256.0	256.0	1.000	1.000
+
+## fork cost against restoring the base, 1 MiB chunks
+base_chunk_and_store_s	3.337
+base_stored_MiB	162.0
+forks	32
+fork_total_s	0.265
+fork_MiB_added_MiB	32.0
+baseline_fork_MiB_each	256.0
+restore_s	10.181
+restore_MiB_per_s	25
+baseline_whole_file_write_s	6.841
+baseline_whole_file_write_MiB_per_s	37
+restored_bytes	268435456

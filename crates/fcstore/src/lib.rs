@@ -417,7 +417,6 @@ impl Chain {
 	/// Reconstruct the image the tip describes into `out`.
 	pub fn materialize(&self, store: &ChunkStore, out: impl AsRef<Path>) -> Result<u64> {
 		let tip = self.tip().ok_or_else(|| Error::Corrupt("chain is empty".into()))?;
-		let chunk_size = tip.manifest.chunk_size as usize;
 		let path = out.as_ref().to_path_buf();
 		let file = fs::File::create(&path)?;
 		let mut writer = std::io::BufWriter::new(file);
