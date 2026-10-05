@@ -24,3 +24,6 @@ models/**/*.pth
 models/**/tokenizer.json
 # Training checkpoints (intermediate; only the merged final model matters)
 models/smollm2-pii/
+
+# Read-only clones of integration targets, inspected then discarded (integrations-scope)
+ref/
