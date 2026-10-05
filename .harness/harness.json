@@ -1,6 +1,6 @@
 {
-  "task": "merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency",
-  "repo_root": "/home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge",
+  "task": "Review memoryfold system (meta-improvement unit S1, read-only)",
+  "repo_root": "/home/ctown/orca/workspaces/projects/review-s1-memoryfold",
   "created_by": "syndesi harness",
   "phase": "Planning",
   "constraints": [
@@ -186,8 +186,8 @@
       "blocking": true
     }
   ],
-  "created_unix": 1790399502,
-  "task_hash": "6eb649ba6a81381c",
+  "created_unix": 1790959738,
+  "task_hash": "4a0a7136c3b122c6",
   "sources": [
     {
       "path": "/home/ctown/.config/opencode/AGENTS.md",
