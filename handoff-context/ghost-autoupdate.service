@@ -1,0 +1,33 @@
+[Unit]
+Description=Unattended Ghost upgrade check
+Documentation=https://ghost.org/docs/ghost-cli/
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ghost-user
+Group=ghost-user
+WorkingDirectory=/var/www/ghost
+ExecStart=/usr/local/sbin/ghost-autoupdate
+
+# The script logs its own outcome to /var/log/ghost-autoupdate.log; keep journal noise low.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ghost-autoupdate
+
+# A hung upgrade must not sit in the tree forever.
+TimeoutStartSec=45min
+
+# Least privilege. It needs NOPASSWD sudo for exactly these systemctl verbs on the
+# instance unit (see /etc/sudoers.d/ghost-update) and nothing else.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/www/ghost /var/log /run/lock

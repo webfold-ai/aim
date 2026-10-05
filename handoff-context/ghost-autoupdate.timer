@@ -1,0 +1,13 @@
+[Unit]
+Description=Weekly unattended Ghost upgrade check
+Documentation=man:systemd.timer(5)
+
+[Timer]
+# Sunday 04:00 local, jittered so a fleet of boxes does not hit npm at the same second.
+OnCalendar=Sun *-*-* 04:00:00
+RandomizedDelaySec=30min
+Persistent=true
+Unit=ghost-autoupdate.service
+
+[Install]
+WantedBy=timers.target

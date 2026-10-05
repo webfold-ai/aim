@@ -1,0 +1,154 @@
+<!--
+  Ghost-specific detection rules for the TWN blog instances (ghost-tiic, ghost-tas-cloud).
+  Loaded on the Wazuh manager: agents ship an empty ruleset and do not decode, so rules that
+  are meant to raise alerts must live here, not on the guest.
+
+  Wazuh 4.14 syntax notes, both learned the hard way on this manager:
+    - `level` is an ATTRIBUTE of <rule>. A <level> child element makes analysisd parse a
+      second, id-less rule and die with "No rule id or level specified for rule '0'".
+    - Rule ids are plain integers. The legacy `id="100200,100"` form is rejected outright.
+    - <decoded_as> must be `json`, the BUILT-IN decoder. A localfile with <log_format>json</log_format>
+      cannot be claimed by a custom decoder name.
+-->
+<group name="ghost,">
+
+  <rule id="100200" level="0" noalert="1">
+    <!-- DO NOT add a <field> to this rule. On this manager (4.14.5) a <decoded_as> and a
+         <field> test in the SAME rule never match: a Ghost 404 line fires this rule when it
+         carries only <decoded_as>, and stops firing the moment a <field name="version">…</field>
+         is added alongside it (verified with wazuh-logtest). Field tests belong on the child
+         rules below, where they work. The cost is that this rule claims every JSON-format event
+         on the agent; today the only json localfiles configured are Ghost's own logs. -->
+    <decoded_as>json</decoded_as>
+    <description>Ghost: application log event.</description>
+    <group>ghost,</group>
+  </rule>
+
+  <!-- ===== Ghost's own known-dead ActivityPub endpoint =======================
+
+       Ghost 6 no longer ships @tryghost/activitypub, which served
+       /.ghost/activitypub/v1/site/. Verified against the npm registry: ghost@5.100.0 lists the
+       dependency, ghost@6.0.0 through 6.67.0 do not. The route 404s, yet
+       core/server/services/activitypub/activity-pub-service.js still polls it on every boot, so
+       these two messages appear forever and are not actionable. Pinned low so they cannot mask
+       a real failure. -->
+  <rule id="100201" level="3" noalert="1">
+    <if_sid>100200</if_sid>
+    <match>Could not get webhook secret for ActivityPub</match>
+    <description>Ghost: known ActivityPub webhook self-poll failure (expected on Ghost 6).</description>
+    <group>ghost_known_issue,</group>
+  </rule>
+
+  <rule id="100202" level="3" noalert="1">
+    <if_sid>100200</if_sid>
+    <match>No webhook secret found - cannot initialise</match>
+    <description>Ghost: known ActivityPub webhook init failure (expected on Ghost 6).</description>
+    <group>ghost_known_issue,</group>
+  </rule>
+
+  <rule id="100210" level="2" noalert="1">
+    <if_sid>100200</if_sid>
+    <field name="req.url">^/[.]ghost/activitypub/</field>
+    <description>Ghost: request to the removed ActivityPub route.</description>
+    <group>ghost_known_issue,</group>
+  </rule>
+
+  <!-- ===== Request-level failures ============================================= -->
+
+  <rule id="100211" level="12">
+    <if_sid>100200</if_sid>
+    <field name="res.statusCode">^5</field>
+    <description>Ghost: 5xx response served to a client.</description>
+    <options>no_full_log</options>
+    <group>ghost_response_error,</group>
+  </rule>
+
+  <rule id="100212" level="5">
+    <if_sid>100200</if_sid>
+    <field name="res.statusCode">^4</field>
+    <description>Ghost: 4xx response served to a client.</description>
+    <group>ghost_response_client_error,</group>
+  </rule>
+
+  <!-- Two conditions, two rules: analysisd accepts only one <field> per rule, so the admin-path
+       match is a separate no-alert stage that 100213 then refines with the status code. -->
+  <rule id="100216" level="0" noalert="1">
+    <if_sid>100200</if_sid>
+    <field name="req.url">^/ghost/</field>
+    <description>Ghost: request against the admin API or admin client.</description>
+    <group>ghost_admin_path,</group>
+  </rule>
+
+  <rule id="100213" level="5" noalert="1">
+    <if_sid>100216</if_sid>
+    <field name="res.statusCode">^40[13]$</field>
+    <description>Ghost: rejected request against the admin API or admin client.</description>
+    <group>ghost_admin_rejected,</group>
+  </rule>
+
+  <!-- Repeated rejections against the admin surface: credential stuffing or a stolen session.
+       On this manager, frequency/timeframe are ATTRIBUTES of <rule> (as child elements they
+       fail with "Invalid option 'frequency'"), while same_field must be a CHILD element
+       (as an attribute it fails with 'Invalid attribute "same_field"'). -->
+  <rule id="100214" level="12" frequency="5" timeframe="300">
+    <if_matched_sid>100213</if_matched_sid>
+    <same_field>req.url</same_field>
+    <description>Ghost: 5+ rejected admin requests within 5 minutes.</description>
+    <options>no_full_log</options>
+    <group>ghost_admin_bruteforce,</group>
+  </rule>
+
+  <!-- Bunyan level 50 = error. Level 60 (fatal) is covered by the same pattern. -->
+  <rule id="100215" level="10">
+    <if_sid>100200</if_sid>
+    <field name="level">^5[0-9]</field>
+    <description>Ghost: application logged an error.</description>
+    <options>no_full_log</options>
+    <group>ghost_app_error,</group>
+  </rule>
+
+  <!-- ===== Unattended upgrade outcomes ========================================= -->
+
+  <rule id="100230" level="12">
+    <decoded_as>ghost_autoupdate</decoded_as>
+    <field name="ghost_level">ERROR</field>
+    <description>ghost-autoupdate: the unattended upgrade failed.</description>
+    <group>ghost_autoupdate,</group>
+  </rule>
+
+  <rule id="100231" level="14">
+    <if_sid>100230</if_sid>
+    <match>health_check_failed</match>
+    <description>ghost-autoupdate: upgrade completed but the site failed its health check.</description>
+    <options>no_full_log</options>
+    <group>ghost_autoupdate,</group>
+  </rule>
+
+  <rule id="100232" level="8">
+    <decoded_as>ghost_autoupdate</decoded_as>
+    <field name="ghost_level">WARN</field>
+    <description>ghost-autoupdate: upgrade skipped or only partially completed.</description>
+    <group>ghost_autoupdate,</group>
+  </rule>
+
+  <rule id="100233" level="0" noalert="1">
+    <decoded_as>ghost_autoupdate</decoded_as>
+    <description>ghost-autoupdate: run recorded.</description>
+    <group>ghost_autoupdate,</group>
+  </rule>
+
+  <rule id="100234" level="6">
+    <if_sid>100233</if_sid>
+    <match>msg=update_complete</match>
+    <description>ghost-autoupdate: Ghost was upgraded successfully by the timer.</description>
+    <group>ghost_autoupdate,</group>
+  </rule>
+
+  <rule id="100235" level="8">
+    <if_sid>100233</if_sid>
+    <match>msg=skipped_node_too_old</match>
+    <description>ghost-autoupdate: upgrade skipped, installed Node does not satisfy Ghost's engine range.</description>
+    <group>ghost_autoupdate,</group>
+  </rule>
+
+</group>

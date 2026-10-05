@@ -1,0 +1,27 @@
+<!--
+  Custom decoder for the ghost-autoupdate runner.
+
+  Two facts that cost a debugging round here, both verified against this deployment
+  (Wazuh 4.14.5 manager, node01):
+
+  1. A localfile declared with <log_format>json</log_format> is decoded by Wazuh's BUILT-IN
+     `json` decoder. You cannot invent a decoder name to claim those events: a decoder
+     carrying only <plugin_decoder>JSON_Decoder</plugin_decoder> and no <prematch> is
+     rejected outright with "No 'prematch' found in decoder". Rules for Ghost's application
+     log must therefore say <decoded_as>json</decoded_as>.
+
+  2. Wazuh decoder files are a sequence of BARE root <decoder> elements. Wrapping them in a
+     <decoders> element fails with "Invalid element in the configuration: 'decoders'".
+
+  ghost-autoupdate writes one structured line per outcome, collected as <log_format>plain</log_format>:
+    GHOSTAUTOUPDATE level=<LEVEL> host=<host> ts=<iso8601> msg=<key> [key=value ...]
+
+  The fixed token leads the line on purpose: Wazuh evaluates its built-in decoders before those
+  in etc/decoders, and a line beginning with an ISO timestamp is claimed by the syslog decoder
+  (it extracts `timestamp` and the chain stops there), so this prematch would never be reached.
+-->
+<decoder name="ghost_autoupdate">
+  <prematch>^GHOSTAUTOUPDATE\s+level=</prematch>
+  <regex>^GHOSTAUTOUPDATE\s+level=(\w+)\s+host=(\S+)\s+ts=(\S+)\s+msg=(\S+)</regex>
+  <order>ghost_level,host,timestamp,msg</order>
+</decoder>

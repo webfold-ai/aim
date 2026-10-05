@@ -1,0 +1,106 @@
+#!/bin/bash
+# ghost-autoupdate — unattended Ghost upgrade for the tiicare / tascloud blog instances.
+#
+# Runs as the install-directory owner (ghost-user). Deliberately does NOT touch Node:
+# a Ghost release can require a newer Node major, and swapping the Node major underneath
+# a production blog from a timer is not a decision an unattended job should make. When the
+# engine requirement is not met this script stops and says so; unattended-upgrades has
+# "nodejs" blacklisted for the same reason.
+#
+# Exit codes: 0 up to date or updated cleanly, 10 skipped (engine/lock), 20 update failed,
+#             30 updated but health check failed (needs a human).
+
+set -uo pipefail
+
+INSTALL_DIR=/var/www/ghost
+LOG=/var/log/ghost-autoupdate.log
+LOCK=/run/lock/ghost-autoupdate.lock
+UNIT=ghost_localhost
+ENGINE_CHECK=/usr/local/lib/ghost-engine-check
+
+log() {
+    local level=$1; shift
+    # GHOSTAUTOUPDATE comes FIRST, deliberately. Wazuh tries built-in decoders before those in
+    # etc/decoders, and a line starting with an ISO timestamp is swallowed by the syslog decoder
+    # (which extracts a `timestamp` field and ends the chain), so a prematch anchored anywhere
+    # else would never run. Leading with a fixed token guarantees our decoder is reached.
+    printf 'GHOSTAUTOUPDATE level=%s host=%s ts=%s %s\n' \
+        "$level" "$(hostname -s)" "$(date -Is)" "$*" >>"$LOG"
+}
+
+die() { log ERROR "$*"; exit "${2:-20}"; }
+
+# Only one run at a time; a weekly timer plus a manual run can overlap.
+exec 9>"$LOCK" || die "cannot open lock file $LOCK"
+flock -n 9 || { log INFO "msg=another_run_in_progress action=skip"; exit 10; }
+
+[ -d "$INSTALL_DIR" ] || die "install dir $INSTALL_DIR missing"
+command -v ghost >/dev/null || die "ghost CLI not on PATH"
+
+current_version=$(node -p "require('$INSTALL_DIR/current/package.json').version" 2>/dev/null) \
+    || die "cannot read current Ghost version"
+log INFO "msg=run_start current=$current_version"
+
+# --- engine gate -------------------------------------------------------------------
+# Ask npm what the newest Ghost wants, and compare with the Node we actually run.
+latest=$(curl -fsSL --max-time 20 https://registry.npmjs.org/ghost/latest \
+         | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{
+             try{process.stdout.write(JSON.parse(d).version)}catch(e){}})') || latest=""
+[ -n "$latest" ] || die "could not reach npm registry to determine latest Ghost version"
+
+if [ "$latest" = "$current_version" ]; then
+    log INFO "msg=up_to_date current=$current_version latest=$latest action=none"
+    exit 0
+fi
+
+required_node=$(curl -fsSL --max-time 20 https://registry.npmjs.org/ghost/$latest \
+                | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{
+                    try{process.stdout.write(JSON.parse(d).engines.node)}catch(e){}})') \
+                || required_node=""
+running_node=$(node -v)
+
+if [ -n "$required_node" ] && ! node "$ENGINE_CHECK" "$running_node" "$required_node"; then
+    log WARN "msg=node_engine_too_old running_node=$running_node required_node=$required_node latest=$latest action=skipped_node_too_old"
+    exit 10
+fi
+
+# --- the update itself -------------------------------------------------------------
+backup_dir=/var/backups/ghost-upgrade
+mkdir -p "$backup_dir"
+config="$INSTALL_DIR/config.production.json"
+[ -f "$config" ] && cp -p "$config" "$backup_dir/config.production.json.pre-$(date +%F-%H%M%S)"
+
+log INFO "msg=update_start from=$current_version to=$latest"
+update_out=$(mktemp)
+if ! (cd "$INSTALL_DIR" && ghost update </dev/null) >"$update_out" 2>&1; then
+    log ERROR "msg=update_failed from=$current_version to=$latest tail=\"$(tr '\n' ' ' <"$update_out" | tail -c 400)\""
+    rm -f "$update_out"
+    exit 20
+fi
+rm -f "$update_out"
+
+new_version=$(node -p "require('$INSTALL_DIR/current/package.json').version" 2>/dev/null) || new_version=""
+[ -n "$new_version" ] || die "update reported success but current/package.json is unreadable"
+
+# --- post-update repair ------------------------------------------------------------
+# Ghost-CLI creates the new version directory 0770/0660, owned by the install user. Where the
+# service runs as a DIFFERENT user (ghost-tas-cloud: User=999 "ghost"), it then cannot read its
+# own code and dies with "Cannot find module '/var/www/ghost/current/index.js'". Restoring the
+# world-readable permissions the previous releases shipped with.
+chmod -R a+rX "$INSTALL_DIR/versions/$new_version" 2>/dev/null \
+    && log INFO "msg=permissions_normalised version=$new_version" \
+    || log WARN "msg=permissions_normalise_failed version=$new_version"
+
+# --- health check ------------------------------------------------------------------
+systemctl is-active --quiet "$UNIT" || die "service $UNIT not active after update (version=$new_version)" 30
+
+site_url=$(python3 -c "import json;print(json.load(open('$config')).get('url',''))" 2>/dev/null)
+code=""
+[ -n "$site_url" ] && code=$(curl -o /dev/null -s -w '%{http_code}' --max-time 25 "$site_url" || echo 000)
+case "$code" in
+    2*|3*) log INFO "msg=update_complete from=$current_version to=$new_version site_status=$code action=ok" ;;
+    *)     log ERROR "msg=health_check_failed version=$new_version site_url=$site_url site_status=$code action=needs_human previous_version=$current_version"; exit 30 ;;
+esac
+
+log INFO "msg=run_complete version=$new_version action=done"
+exit 0
