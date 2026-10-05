@@ -77,6 +77,49 @@ op.py call create_task      @args.json
   Wallet & Billing `wallet-amp-billing-BEqX7Cu2iIyABJfLrQJSea` · Webfold `webfold-Eo2ERBpZbuyh46OJ9bCvGc`.
   Ids are stable but cheap to re-read: `op.py call list_spaces`.
 
+## Landscape first — find the existing home before you build anything (procedure, not advice)
+
+Violated 2026-10-05: a Python claim checker was written while `caretaker` already runs the same
+verification in Rust. The same class of miss produced duplicate CI, S3, DEFLATE and room code
+before. Agent memory (Claude memory, MEMORY.md, chat history) is NOT an index of what exists. Do
+not rely on it. Search the workspace every time.
+
+**Before you create any new script, crate, service, hook, gate, CI step, checker, wrapper or
+document that does a job, do these in order:**
+
+1. Name the capability in one line ("verify a worker's completion claim").
+2. Search, with commands, not recall: `ls ~/projects`; `ls ~/projects/*/crates`; `grep -rIl -i
+   '<two or three capability words>' ~/projects --include=*.rs --include=*.md --include=*.toml`
+   (skip `target`); read the `AGENTS.md` of the repo that looks like the home. When the memoryfold
+   landscape service exists (Operately task W47), query it too.
+3. Write one line in your first reply AND in the commit body:
+   `EXISTING-HOME: <repo/crate> found | none found — searched: <the commands you ran>`
+4. Found: use it or extend it THERE. Never copy it, wrap it or reimplement it in another language.
+   If that repo is blocked (for example caretaker until owner decision O4), record the missing piece
+   on its Operately task and stop. A temporary copy is still a copy.
+5. None found: say so in the line above, and add the new home to the table below in the same change.
+6. A duplicate discovered later is deleted, not wrapped, and gets a note on its Operately task.
+
+Known homes. This is a starting table, not a proof: verify against the code and correct it.
+
+| capability | home | do not build elsewhere |
+|---|---|---|
+| verification, evidence, completion claims, gates on a commit | `caretaker` (`caretakerctl verify`, `caretaker-verification`, `caretaker-evidence`, `caretaker-policy`) | scripts that run fmt/clippy/test and judge the result |
+| sandboxed CI and pipelines | `lore-pipeline` | a new CI system |
+| policy and authorisation decisions | `telos` → `intent-telos` | a second policy engine (`margin-policy` is a known dup) |
+| agent loop, runtime, TUI, desk | `intent` (absorbing syndesi, telos, conduit, ptyktos-coding-agent) | agent runtimes in other repos |
+| memory, retrieval, rooms, doc trees | `memoryfold`; code graph/wiki `lexigraph`; citations `citefold` | vector or memory stores elsewhere |
+| storage, redis/pg wire | `sangdb` (interface `lorelake`) | new clients or stores |
+| JSON and codec | `hashtrinity` | `serde_json` |
+| transport, HTTP | `transport` | reqwest, hyper, axum |
+| web fetch and crawl | `webfold` (native engine, never a Chromium wrapper) | browser-driving fetchers |
+| billing and subscriptions | Meteroid (never FlexPrice); wallet ledger Formance | billing code in apps |
+| task tracking and plans | Operately (projects-tas MCP) | local plan files |
+| orchestration of workers | `orca` CLI | ad hoc spawn scripts |
+
+Workers: your brief must contain the EXISTING-HOME line already filled in by the coordinator. A
+worker that finds a different home than the brief names stops and reports.
+
 ## It is all one closed-form problem. Start here.
 
 This is the thing agents miss, and missing it is what produces the loop below.
