@@ -1,6 +1,6 @@
 {
-  "task": "merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency",
-  "repo_root": "/home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge",
+  "task": "history mining review of oc-E1-2026-08a shard for wave 2 substrate review",
+  "repo_root": "/home/ctown/orca/workspaces/projects/review-hist-oc-E1",
   "created_by": "syndesi harness",
   "phase": "Planning",
   "constraints": [
@@ -186,8 +186,8 @@
       "blocking": true
     }
   ],
-  "created_unix": 1790399502,
-  "task_hash": "6eb649ba6a81381c",
+  "created_unix": 1790959470,
+  "task_hash": "16cf49af408f2bdd",
   "sources": [
     {
       "path": "/home/ctown/.config/opencode/AGENTS.md",
