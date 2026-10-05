@@ -1,6 +1,6 @@
-# Harness — merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency
+# Harness — Extract a unified domain model and duplication register for a merged platform: map kaneo, Operately, cezar and CRM entities onto one core Rust model, and inventory every duplicate capability copy with a deletion gate.
 
-repo: /home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge · phase: Planning
+repo: /home/ctown/orca/workspaces/projects/ufp-domain · phase: Planning
 
 status: **FRESH**
 
