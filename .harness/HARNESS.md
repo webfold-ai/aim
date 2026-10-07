@@ -1,6 +1,6 @@
-# Harness — merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency
+# Harness — Extract opsfold runtime+auth contract for unified platform: HTTP/runtime capability matrix (bedrock vs biota-http-server) and Better Auth endpoint union for kaneo/autonoma/CRM, read-only, into /home/ctown/projects/planning/unified-platform/runtime-auth*
 
-repo: /home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge · phase: Planning
+repo: /home/ctown/orca/workspaces/projects/ufp-runtime · phase: Planning
 
 status: **FRESH**
 
