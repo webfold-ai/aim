@@ -1,6 +1,6 @@
-# Harness — merge corpusforge into pii-svc as a workspace member, fix pii-core path dependency
+# Harness — Extract the Operately backend API contract (routes, entities, auth) as machine-readable TSV for a Rust reimplementation, read-only
 
-repo: /home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/pii-svc-merge · phase: Planning
+repo: /home/ctown/orca/workspaces/projects/ufp-operately · phase: Planning
 
 status: **FRESH**
 
