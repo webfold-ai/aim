@@ -1,0 +1,34 @@
+{
+  "counts": {
+    "people": 1400,
+    "company": 839,
+    "publication": 1866,
+    "webcode-rag": 307,
+    "webcode-highlights": 250,
+    "webcode-contents": 250,
+    "webcode-e2e": 33,
+    "webcode-rag-tasks": 307,
+    "webcode-highlights-tasks": 250,
+    "company-by-track": {
+      "retrieval": 605,
+      "rag": 234
+    },
+    "publication-by-track": {
+      "paper": 1472,
+      "tot": 394
+    },
+    "frames-expected": 824,
+    "dsqa-expected": 900,
+    "widesearch-expected": 200,
+    "browsecomp-expected": 1266
+  },
+  "revisions": {
+    "people": "sha256:aae39aa788b81d8e1d006c440b2c4cbc1c3e74486db7a30f6539533780a0e131",
+    "company": "sha256:3f4c54433d72d8abfdbb11f578a75acb735c2538b545740f5188848066379529",
+    "publication": "sha256:a103c21dbc753f665ab9d5a9f433b3b9f58324c9b1dd04f8e5f56d4a6c20fec7",
+    "webcode-rag": "sha256:9aa83266452b348d1a5bcf322f883974bfb07a01be5215d61271e39b5e018587",
+    "webcode-highlights": "sha256:3d12d28b941fcbca484f7aca6ceb0851bb37f51e4b800d6ccc739ea616c1cfbf",
+    "webcode-contents": "sha256:40002375488e556ff9c5a6683712438fd40a5954641f4ebe0989847e563aba06",
+    "webcode-e2e": "sha256:c707ca8269da008886f56d1c535f305237ead39ba836291330ce40e24e14e1e4"
+  }
+}

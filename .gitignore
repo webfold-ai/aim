@@ -24,3 +24,9 @@ models/**/*.pth
 models/**/tokenizer.json
 # Training checkpoints (intermediate; only the merged final model matters)
 models/smollm2-pii/
+
+# B1 intake scratch: sandbox clones, downloaded datasets (untrusted), ops folders
+exa-benchmarks/
+web-search-bench-work/
+intake/downloads/
+.scratch/

@@ -1,0 +1,43 @@
+[
+  {
+    "label": "hotpotqa-distractor",
+    "url": "https://huggingface.co/datasets/hotpot_qa/resolve/main/distractor/validation-00000-of-00001.parquet",
+    "note": "HF hotpot_qa/distractor/validation parquet; licence: CC-BY-SA-4.0; 7,405 distractor dev questions (multi-hop, 10 paragraphs each)",
+    "bytes": 27452575,
+    "actual_sha256": "c20b638ca82b21d04fe12e14ff417ad05153d4d215a65de54497fca4e972f7c6"
+  },
+  {
+    "label": "hotpotqa-fullwiki",
+    "url": "https://huggingface.co/datasets/hotpot_qa/resolve/main/fullwiki/validation-00000-of-00001.parquet",
+    "note": "HF hotpot_qa/fullwiki/validation parquet; licence: CC-BY-SA-4.0; fullwiki dev split",
+    "bytes": 28041820,
+    "actual_sha256": "78933c0a31a5f7b420d4effdf4cd4eed573b28c6a3da6179dcf7a02b39e51d03"
+  },
+  {
+    "label": "2wiki-readme",
+    "url": "https://raw.githubusercontent.com/Alab-NII/2wikimultihop/main/README.md",
+    "note": "2WikiMultihopQA README; data hosted on Dropbox (gated); licence: Apache-2.0 per repo",
+    "bytes": 7114,
+    "actual_sha256": "bb0cf42315c4e65ccf8fda8e5a1a76fd76bf81552763b9bbd6230bc3077ddba0"
+  },
+  {
+    "label": "musique-readme",
+    "url": "https://raw.githubusercontent.com/StonyBrookNLP/musique/main/README.md",
+    "note": "MuSiQue README; data hosted on Google Drive; licence: CC BY 4.0 per repo",
+    "bytes": 48623,
+    "actual_sha256": "7a3fb6a960f3fa122d2a1a81b73b9cf5a39ac983b11735d158490947960b9359"
+  },
+  {
+    "label": "musique-download",
+    "url": "https://raw.githubusercontent.com/StonyBrookNLP/musique/main/download_data.sh",
+    "note": "MuSiQue download_data.sh; reveals the Google Drive file id (1tGdADlNjWFaHLeZZGShh2IRcpO6Lv24h)",
+    "bytes": 445,
+    "actual_sha256": "3242f928d7c0f8db885296872397af33ce19014e6edab62bbd44bab3d73a09d2"
+  },
+  {
+    "label": "blur-readme",
+    "url": "https://raw.githubusercontent.com/open-compass/BLUR/main/README.md",
+    "note": "BLUR README; arXiv 2503.19193",
+    "error": "HTTPStatusError(\"Client error '404 Not Found' for url 'https://raw.githubusercontent.com/open-compass/BLUR/main/README.md'\\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404\")"
+  }
+]
