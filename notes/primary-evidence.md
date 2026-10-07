@@ -214,3 +214,4 @@
 - Traversal: in-memory CSR index
 - MIT license
 - Branching is Lance-bound: __manifest + Lance datasets
+G2B1_REPORT.md read: 465 tests, 424 B/doc, p50 236us TOP_10, nDCG@10 0.479
