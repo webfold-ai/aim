@@ -1,0 +1,7 @@
+{"plugins": [],
+ "package": "sanguine-proof",
+ "options": {"autoImplicit": false},
+ "name": "Substrate.CollapseCore",
+ "isModule": false,
+ "importArts": {},
+ "dynlibs": []}
