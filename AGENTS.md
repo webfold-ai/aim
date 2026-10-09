@@ -448,3 +448,52 @@ The generalisable failure, and it is the same one as everywhere else in this fil
 usually documents itself, and diagnosing around it is what costs the time.** Read the compose
 file, the `package.json` scripts, the route mount, the schema — before theorising about what
 broke.
+
+## The delivery loop: ship the reversible thing first
+
+**This section is structural. It is here, in the file every agent loads, because the failure below
+cost a full session on 2026-10-04 and it will cost the next agent the same.**
+
+### The loop
+
+```text
+  investigate → build → find a defect in what I just built
+      ▲                              │
+      │                              ▼
+      └──── ask a question ←── fix it, and drift from the goal
+                │
+                ▼
+        told to stop asking
+                │
+                ▼
+    investigate something adjacent instead of doing the thing
+```
+
+Root cause: **optimising for not being wrong instead of for the thing existing.** Verification is
+right for money and wrong for a config file.
+
+### The one test
+
+> Is the next action **reversible and cheap to undo**?
+
+| Action | Posture |
+|---|---|
+| Writing a money invariant; provisioning a ledger holding customer funds | verify first, hard |
+| Writing a config file; messaging another agent; a reversible merge | **ship it, then verify** |
+
+### The rules
+
+1. **Never end a turn with a question when a reversible action exists.** Act on the safe half of an
+   ambiguous instruction and write the assumption down.
+2. **Between two readings, take the one that is easier to undo.**
+3. **Two consecutive actions that did not serve the goal stated at the start of the turn means the
+   turn is over.** Say so.
+4. **A doubt researched with no failing test is usually procrastination.** Verify what a test
+   already covers; stop looking for what nothing flags.
+5. **Check `orca worktree list` and `orca terminal list` before starting anything structural.**
+   Nothing in this portfolio is single-writer. Two control catalogues were built independently in one
+   session; one command would have prevented it.
+6. **Your work must be visible in Operately.** A change nobody can see is not done. Every session
+   that produces a decision, a blocker, or an artefact gets a task in the right space.
+
+Full RCA: `payments/docs/playbooks/stop-investigating-start-shipping.md`.

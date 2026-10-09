@@ -8,9 +8,91 @@ members = [
     "crates/aim-client",
     "crates/aim-webui",
     "crates/ptyktos-redact",
-    "crates/ptyktos-mcp-sdk",
-    "crates/ptyktos-tree-sitter",
+    "crates/ptyktos-mcp-sdk", ".agent-work/scratch/test-safefetch/testbin",
 ]
+
+exclude = [
+    "../guardfold",
+    "../kleis",
+    "../memoryfold",
+    "../sanguinehost/aim",
+    "agent-evals",
+    "agent-skill",
+    "agent_derive",
+    "ai-gateway",
+    "appfold",
+    "bench-headline",
+    "bench-phishing",
+    "calamine-apeiron",
+    "caretakerd",
+    "changes-page",
+    "corpusforge",
+    "diagram-design",
+    "driftwm-minimap-rs",
+    "figma-import",
+    "firecalc",
+    "fleet-daemon",
+    "fleet-health",
+    "floortest",
+    "framefold",
+    "glossa",
+    "gpu-probe",
+    "hexis",
+    "immichfold",
+    "investfold",
+    "iobench-rs",
+    "kafka-sangdb-shim",
+    "lean-algebra",
+    "memoryfold-kleis-store",
+    "mirofish-swarm",
+    "numscript-engine",
+    "parquetfold",
+    "ptyktos-api",
+    "ptyktos-compliance",
+    "ptyktos-fork-research",
+    "ptyktos-pii-site",
+    "ptyktos-qa",
+    "ptyktos-sdk-rust",
+    "ptyktos-settlement",
+    "ptyktos-webgui",
+    "qwalk",
+    "relayfold",
+    "relayfold-agents",
+    "relayfold-control",
+    "relayfold-convert",
+    "sang-codspeed",
+    "sang-dashboard",
+    "sangdb",
+    "sangdb-bridge",
+    "sangdb-core",
+    "sentryfold",
+    "service-twin",
+    "spotify-tidal-fold",
+    "sre-alerting",
+    "stalwart-sidecar",
+    "superdocuments",
+    "syndesi-webui",
+    "system-one-bench",
+    "table_bench",
+    "tas-media-proxy",
+    "tim-serve",
+    "tokio-complex",
+    "tokio-xor",
+    "tregex",
+    "trinity-tokenizer",
+    "vocalize-rs",
+    "vyos-endpoint",
+    "wardenfold",
+    "waynote",
+    "webfold",
+    "webfold-fleet",
+    "webfold-incumbent-watch",
+    "winfold",
+    "intent",
+    "pii-svc",
+    ".agent-work/strand-11-storage-bench",
+]
+
 
 [workspace.package]
 version = "0.1.0"
@@ -102,8 +184,20 @@ aim-client = { path = "crates/aim-client" }
 aim-webui = { path = "crates/aim-webui" }
 ptyktos-redact = { path = "crates/ptyktos-redact" }
 ptyktos-mcp-sdk = { path = "crates/ptyktos-mcp-sdk" }
-ptyktos-tree-sitter = { path = "crates/ptyktos-tree-sitter" }
+ptyktos-codegraph-mcp = { path = "crates/ptyktos-codegraph-mcp" }
 
 # Regex (zero-dep, alloc-only; Ptyktos standard-library control:
 # I/O-free crates use `regex-lite`, never `regex`).
 regex-lite = "0.1"
+
+[patch."https://github.com/Ptyktos/guardfold"]
+guardfold = { path = "guardfold" }
+
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
+hashtrinity = { path = "hashtrinity" }
+
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/transcode.git"]
+transcode = { path = "transcode" }
+
+[patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
+apeiron = { path = "tim/apeiron" }
