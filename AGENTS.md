@@ -10,15 +10,14 @@ Python-harness docs as its rules. That is the hole this closes.
 
 | Working in | Read | Governs |
 |---|---|---|
-| `fold/**` | `fold/AGENTS.md` | the hashtrinity primitive, the four rungs, the ML rule |
-| `fold/**` (ML) | `fold/ml-architecture-standard.md` | **normative** — 44 controls, profiles M1–M3 |
-| `fold/**` (Rust) | `fold/rust-implementation-spec.md` | **normative** — 86 controls, profiles L1–L4 |
+| `caretaker/**` (ML) | `caretaker/docs/ml-architecture-standard.md` | **normative** — 44 controls, profiles M1–M3 (enforced by caretaker) |
+| `caretaker/**` (Rust) | `caretaker/docs/rust-implementation-spec.md` | **normative** — 86 controls, profiles L1–L4 (enforced by caretaker) |
 | `song/**` | `song/AGENTS.md` | x=B/U, Lean purity, the metal rung |
 | `sanguine-refound-s/**` | its `AGENTS.md` | the axioms, the pre-task loop |
 | `twn-group/tasmanian-cloud/**` | its `CLAUDE.md` | the hosting platform |
 | `linkfold/**` | its `AGENTS.md` | the verified static linker: fragment law, register, wave order |
 
-Being at `~/projects` does not exempt you. If the work touches `fold/`, `fold/AGENTS.md` binds.
+Being at `~/projects` does not exempt you. The two normative standards (ML and Rust) live in `caretaker/docs/`; the policy lives with the enforcer. `Ptyktos/fold` is archived (2026-09-20).
 
 ## Operately is where the task lives — reference or create one before substantive work
 
