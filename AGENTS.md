@@ -92,7 +92,7 @@ a mechanism the corpus already collapsed.
 
 ## The ML rule — this is the one that keeps getting broken
 
-Governed by `fold/ml-architecture-standard.md`. Three controls, in the order agents break them:
+Governed by `caretaker/docs/ml-architecture-standard.md`. Three controls, in the order agents break them:
 
 - **FACE-2** — the lift MUST be a fixed type choice (the applicative alpha), **not a trained
   layer**. A trained lift is permitted only as a *named second lift* (the boost face), never the
@@ -106,7 +106,7 @@ Governed by `fold/ml-architecture-standard.md`. Three controls, in the order age
 
 Read this before the ban below, because agents keep collapsing the two and that collapse is what
 produces the loop. **`FACE-2` forbids a *gradient*, not learning.** Its literal fail condition
-(`fold/ml-architecture-standard.md:411`) is *"the primary lift is a trained layer **with a
+(`caretaker/docs/ml-architecture-standard.md:411`) is *"the primary lift is a trained layer **with a
 gradient**."* Fit the representation from the data's own geometry and you are inside the standard.
 
 Measured, in this repo, `modelfold/src/spectral.rs` — the lift fitted in one pass, no gradients:
