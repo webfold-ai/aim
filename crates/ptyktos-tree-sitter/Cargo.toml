@@ -3,7 +3,7 @@ name = "ptyktos-tree-sitter"
 version = "0.1.0"
 edition = "2021"
 description = "Tree-sitter grammar vendoring + AST extraction for the Ptyktos code-graph ingest. Slice of swot-pageindex.md + composite-pageindex-swot.md §7."
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 
 [dependencies]
 # tree-sitter 0.25 is the current stable. We vendor grammars statically
