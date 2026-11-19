@@ -17,9 +17,9 @@ use aim_broker::{
 use aim_core::{
     Claims, EventStatus, FileKeyStore, InMemoryIdempotency, JwtSigner, PolicyDecision, Realm,
 };
-use p256::elliptic_curve::rand_core::OsRng;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use p256::SecretKey;
+use p256::elliptic_curve::Generate;
 
 fn rig() -> (
     Arc<JwtSigner>,
@@ -27,7 +27,7 @@ fn rig() -> (
     tempfile::TempDir,
 ) {
     let dir = tempfile::tempdir().unwrap();
-    let sk = SecretKey::random(&mut OsRng);
+    let sk = SecretKey::generate();
     let priv_pem = sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
     let pub_pem = sk.public_key().to_public_key_pem(LineEnding::LF).unwrap();
     std::fs::write(dir.path().join("k.active.pem"), priv_pem).unwrap();

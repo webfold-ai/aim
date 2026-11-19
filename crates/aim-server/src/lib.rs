@@ -591,6 +591,7 @@ mod tests {
         TOKEN_EXCHANGE_GRANT,
     };
     use aim_core::{Claims, FileKeyStore, InMemoryIdempotency, JwtSigner, Realm};
+    use p256::elliptic_curve::Generate;
     use aim_issuer::{DefaultIssuer, StubAttestor};
     use axum::body::Body;
     use axum::http::Request;
@@ -613,7 +614,7 @@ mod tests {
     /// rate-limit test passes a small value.
     fn build_test_state(oauth_rate_per_min: u32) -> (AppState, String, Arc<JwtSigner>) {
         let dir = Box::leak(Box::new(tempfile::tempdir().unwrap()));
-        let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk = SecretKey::generate();
         let priv_pem = sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
         let pub_pem = sk.public_key().to_public_key_pem(LineEnding::LF).unwrap();
         std::fs::write(dir.path().join("k.active.pem"), priv_pem).unwrap();

@@ -364,12 +364,13 @@ mod tests {
     use p256::SecretKey;
     use std::sync::Arc;
     use std::time::Duration;
+    use p256::elliptic_curve::Generate;
 
     /// Make a signer for issuer `iss` and a verifier that trusts it
     /// under `realm`. Returns (signer, verifier, _tmpdir).
     fn rig(iss: &str, realm: Realm) -> (Arc<JwtSigner>, InMemoryVerifier, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk = SecretKey::generate();
         let priv_pem = sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
         let pub_pem = sk.public_key().to_public_key_pem(LineEnding::LF).unwrap();
         std::fs::write(dir.path().join("k.active.pem"), priv_pem).unwrap();
@@ -446,7 +447,7 @@ mod tests {
         let (_signer_x, verifier, _dx) = rig("https://aim.example", Realm::Agent);
         // A second signer, different key, same iss claim.
         let dir2 = tempfile::tempdir().unwrap();
-        let sk2 = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk2 = SecretKey::generate();
         std::fs::write(
             dir2.path().join("k.active.pem"),
             sk2.to_pkcs8_pem(LineEnding::LF).unwrap(),
