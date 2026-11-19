@@ -4,7 +4,7 @@
 //! Adopted from `colbymchenry/codegraph` (MIT, 2026-08-05) and
 //! `DeusData/codebase-memory-mcp` (MIT, arXiv:2603.27277). Both
 //! vendors grammars statically into one binary; Ptyktos substrate
-//! alignment uses the same approach but with sangdb Lorelake as
+//! alignment uses the same approach but with iotadb Lorelake as
 //! the count face, not a separate SQLite.
 //!
 //! ## Scope
@@ -176,7 +176,7 @@ pub const ALL_LANGUAGES: &[Language] = &[
 
 /// What one AST extraction pulls out of one file. The downstream
 /// `ptyktos-codegraph-ingest` consumes this list and folds each
-/// entry into sangdb Lorelake via the B/U accumulator.
+/// entry into iotadb Lorelake via the B/U accumulator.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExtractionRecord {
     pub language: Language,

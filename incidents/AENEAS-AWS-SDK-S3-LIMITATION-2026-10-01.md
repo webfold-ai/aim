@@ -1,18 +1,18 @@
 # aeneas cannot lower aws-sdk-s3 types (2026-10-01)
 
 **Severity:** medium — blocks formal verification of the S3 chaos
-workload (`sangdb-bench-s3chaos`) on its actual SDK surface, but not
+workload (`iotadb-bench-s3chaos`) on its actual SDK surface, but not
 its shape.
 
 **What was tried:** ran `charon rustc --preset aeneas` on the full
-`sangdb-bench-s3chaos/src/s3_helpers.rs` (lifted from antithesishq/
+`iotadb-bench-s3chaos/src/s3_helpers.rs` (lifted from antithesishq/
 S3-Compatible-Workload) and on `caretakerd/src/main.rs`. Both fail at
 the `aws_sdk_s3::*` type boundaries:
 
 ```
 error: Found type error in the output of charon
 warn: Could not translate the function signature of
-      'sangdb_bench_s3chaos::s3_helpers::retry_async
+      'iotadb_bench_s3chaos::s3_helpers::retry_async
       because of previous error
 ```
 
@@ -28,8 +28,8 @@ crate that needs to be aeneas-extractable carries a sibling
 mirror of the algebra the proof corpus anchors on. Concrete
 applications in this wave:
 
-- `sangdb-bench-s3chaos/src/lean/aeneas_target.rs` (Generator shape, no rand)
-  → `sangdb-bench/proof/S3Chaos.lean` → `lake build` green
+- `iotadb-bench-s3chaos/src/lean/aeneas_target.rs` (Generator shape, no rand)
+  → `iotadb-bench/proof/S3Chaos.lean` → `lake build` green
 - `caretakerd/src/lean/aeneas_target.rs` (HMAC + ReplayGuard, no axum/tokio)
   → `webfold/proof/CaretakersHMAC.lean` → `lake build` green
 
@@ -41,14 +41,14 @@ extraction.
 
 **What this is NOT:** it is not a hashtrinity-level issue, it is not
 a caretakers-level issue, and it is not a "the S3 chaos workload is
-wrong" issue. The lifted S3 chaos code (`crates/sangdb-bench-s3chaos/
+wrong" issue. The lifted S3 chaos code (`crates/iotadb-bench-s3chaos/
 src/{generator,s3_helpers}.rs`) compiles, its tests pass under the
 Ptyktos governance standard (5/5 blocking checks), and its
 mutation control catches a 1-byte literal flip. The mirror is for
 formal verification only.
 
 **Filed against:** aeneas upstream (Rust→LLBC lowering for aws-sdk-s3).
-When fixed, `sangdb-bench/proof/S3Chaos.lean` and `webfold/proof/
+When fixed, `iotadb-bench/proof/S3Chaos.lean` and `webfold/proof/
 CaretakersHMAC.lean` re-extract from the real source.
 
 **Verified by:** bash + aeneas translation pipeline, 2026-10-01.
@@ -64,7 +64,7 @@ Tried in addition to the simple-fragment attempt:
   aeneas can handle) and stubbing the SDK calls — but that defeats the point
   of the lift, since the load-bearing code IS the SDK call shape.
 - Confirmed the `aeneas_target.rs` mirror pattern (see caretakerd/ and
-  sangdb-bench-s3chaos/) is the right shape: it's the simplest path to formal
+  iotadb-bench-s3chaos/) is the right shape: it's the simplest path to formal
   verification of the algorithm without dragging in the runtime.
 
 The blocker is upstream aeneas's lack of lowering for aws-smithy-runtime /

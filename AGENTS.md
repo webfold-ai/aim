@@ -178,27 +178,27 @@ subtraction — when it seems you need a new mechanism, find the face that alrea
 
 ## The STORAGE RULE (MIG-4/MIG-1) — this one was violated 2026-09-29, learn it before you repeat it
 
-**New storage code MUST live in `sangdb` (the store) or `lorelake` (the lake). A crate MUST NOT
-re-create a sangdb or lorelake shape.** This is `rust-implementation-spec.md` MIG-4 (mandatory,
-"no new shell") — the telemetry wire adapter in sangdb-bench hand-wired a `HashMap`-of-`Vec`s
+**New storage code MUST live in `iotadb` (the store) or `lorelake` (the lake). A crate MUST NOT
+re-create a iotadb or lorelake shape.** This is `rust-implementation-spec.md` MIG-4 (mandatory,
+"no new shell") — the telemetry wire adapter in iotadb-bench hand-wired a `HashMap`-of-`Vec`s
 store next to the real `Lorelake` and it was caught by the human, not by any of us reading the
 spec. Do not be the next one.
 
-- **Before ANY persistence/state code**: grep sangdb for the face. The five faces — row/column/
+- **Before ANY persistence/state code**: grep iotadb for the face. The five faces — row/column/
   posting/vector/edge — plus `Lorelake` (`commit_indexed` with `IndexInput::time` zone maps,
   `append_indexed`, `artifact`, `seal_to_dir`/`load_from_dir`) already do: KV, GROUP BY, BM25
   search, ANN, ACL, version-chunked durable storage. `PostingIndex`, `Log`, `ChunkStore`,
   `PartitionedColumn` are real; use them.
 - **A `HashMap`/`Vec` as primary state in a server is a MIG-1/MIG-4 violation**, not a prototype.
-  In-memory serving caches over a durable sangdb substrate are fine; a parallel store is not.
+  In-memory serving caches over a durable iotadb substrate are fine; a parallel store is not.
 - **Durability claims require a SIGKILL test through the real store.** "ACK=durable" measured
   against an in-memory HashMap is a false claim (it happened; RESULTS.md had to be corrected).
-- Entry points: `sangdb` lib.rs (faces map at the top), `Lorelake::commit_indexed/append_indexed/
-  artifact/seal_to_dir/load_from_dir`, `EmbeddedSangDb`/`RemoteSangDb` clients.
-- The bench-shaped home for storage-adjacent harness code is `sangdb-bench/crates/*`, which
-  path-deps the real sangdb — not a fresh store.
+- Entry points: `iotadb` lib.rs (faces map at the top), `Lorelake::commit_indexed/append_indexed/
+  artifact/seal_to_dir/load_from_dir`, `EmbeddedIotadb`/`RemoteIotadb` clients.
+- The bench-shaped home for storage-adjacent harness code is `iotadb-bench/crates/*`, which
+  path-deps the real iotadb — not a fresh store.
 - **Enforcement** (all landed 2026-09-30): `ptyktos-gate.ts` write-path check (agent harness),
-  `sangdb-bench/governance/bin/substrate-storage-check` (CI / caretakerd prtriage job — wire it
+  `iotadb-bench/governance/bin/substrate-storage-check` (CI / caretakerd prtriage job — wire it
   into the PR gate), and the incident record `incidents/MIG4-HAND-WIRED-TELEMETRY-STORE-2026-09-29.md`.
   When adding a NEW plane's rule (networking→transport, policy→telos, extraction→webfold,
   docs→superdocuments...), add it to THIS file the same way: the rule, the spec control ID, the
