@@ -26,7 +26,7 @@ days of careful work to land all 30+ proofs cleanly).
 **Workaround:** `lake build CaretakersHMAC CaretakerProofs WebfoldMath
 WebfoldProofs` builds green — only `ScanProofs` fails. The
 `ptyktos-governance-check` doesn't include scan-kernel compilation
-because it lives outside `crates/sangdb-bench/`.
+because it lives outside `crates/iotadb-bench/`.
 
 **Filed:** 2026-10-01 against the webfold repo (separate from the
 wave-2 caretakers work).

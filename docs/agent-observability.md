@@ -126,7 +126,7 @@ Ptyktos repos (per the standard-library directive):
 
 - **`conduit`** — `conduit::identity` consumer, `conduit::telos_gate`
   on `tools/call`, `conduit::otel` feature flag (Phase 5.4)
-- **`memoryfold`** — `memoryfold::audit` Postgres/SangDB sink,
+- **`memoryfold`** — `memoryfold::audit` Postgres/Iotadb sink,
   `memoryfold::audit_ch` ClickHouse feature flag (Phase 6.1)
 - **`syndesi`** — TUI panel for the agent-usage view (Phase 6.3)
 - **`caretakerd`** — HMAC-sealed `ptyktos.agent_usage.v1` index
