@@ -25,6 +25,7 @@ use maud::Markup;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::time::Duration;
+use p256::elliptic_curve::Generate;
 
 // ──────────────────────── shared state ─────────────────────────────
 
@@ -484,7 +485,7 @@ async fn rotate_key_on_disk(dir: &std::path::Path) -> Result<String, String> {
     }
 
     // Generate new keypair.
-    let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+    let sk = SecretKey::generate();
     let pem = sk
         .to_pkcs8_pem(LineEnding::LF)
         .map_err(|e| format!("encoding pkcs8: {e}"))?
@@ -595,7 +596,7 @@ mod tests {
 
     async fn build_state() -> (WebUiState, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let sk = p256::SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk = p256::SecretKey::generate();
         std::fs::write(
             dir.path().join("k1.active.pem"),
             sk.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes(),

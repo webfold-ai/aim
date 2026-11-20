@@ -104,7 +104,7 @@ impl LoadedKey {
 
         let signing_key = p256::ecdsa::SigningKey::from(&secret);
         let verifying_key = signing_key.verifying_key();
-        let point = verifying_key.to_encoded_point(false); // uncompressed: 0x04 || X(32) || Y(32)
+        let point = verifying_key.to_sec1_point(false); // uncompressed: 0x04 || X(32) || Y(32)
         let bytes = point.as_bytes();
         if bytes.len() != 65 || bytes[0] != 0x04 {
             return Err(CoreError::InvalidKey("unexpected EC point encoding".into()));
@@ -246,10 +246,11 @@ mod tests {
     use super::*;
     use p256::pkcs8::{EncodePrivateKey, LineEnding};
     use p256::SecretKey;
+    use p256::elliptic_curve::Generate;
 
     /// Generate a fresh P-256 key and return its PKCS#8 PEM.
     fn fresh_pem() -> String {
-        let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk = SecretKey::generate();
         sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string()
     }
 

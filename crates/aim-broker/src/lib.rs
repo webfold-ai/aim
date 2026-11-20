@@ -672,6 +672,7 @@ mod tests {
     use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
     use p256::SecretKey;
     use std::sync::Arc;
+    use p256::elliptic_curve::Generate;
 
     const AIM_ISS: &str = "https://aim.example";
     const LOGTO_ISS: &str = "https://logto.example";
@@ -696,7 +697,7 @@ mod tests {
 
     fn build_rig(may_act: Outcome, max_depth: usize) -> Rig {
         let dir = tempfile::tempdir().unwrap();
-        let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk = SecretKey::generate();
         let priv_pem = sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
         let pub_pem = sk.public_key().to_public_key_pem(LineEnding::LF).unwrap();
         std::fs::write(dir.path().join("k.active.pem"), &priv_pem).unwrap();
@@ -1107,7 +1108,7 @@ mod tests {
     async fn actor_token_required_for_agent_realm_audience() {
         // Map GATEWAY_AUD to Agent realm so actor_token becomes mandatory.
         let dir = tempfile::tempdir().unwrap();
-        let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk = SecretKey::generate();
         std::fs::write(
             dir.path().join("k.active.pem"),
             sk.to_pkcs8_pem(LineEnding::LF).unwrap(),

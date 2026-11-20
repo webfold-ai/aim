@@ -57,11 +57,12 @@ mod tests {
     use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
     use p256::SecretKey;
     use std::time::Duration;
+    use p256::elliptic_curve::Generate;
 
     /// Write a fresh keypair into a temp dir; return (dir, pubkey PEM).
     fn temp_keystore_with_pub() -> (tempfile::TempDir, String) {
         let dir = tempfile::tempdir().unwrap();
-        let sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let sk = SecretKey::generate();
         let priv_pem = sk.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
         let pub_pem = sk
             .public_key()
@@ -121,7 +122,7 @@ mod tests {
         let jwt = signer.sign(&claims).await.unwrap();
 
         // A different key — verification must fail.
-        let other_sk = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let other_sk = SecretKey::generate();
         let other_pub = other_sk.public_key().to_public_key_pem(LineEnding::LF).unwrap();
         let decoding_key = DecodingKey::from_ec_pem(other_pub.as_bytes()).unwrap();
         let mut validation = Validation::new(Algorithm::ES256);
