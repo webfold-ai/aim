@@ -19,7 +19,13 @@ feature-depth = 1
 db-path = "$CARGO_HOME/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "warn"
-ignore = []
+ignore = [
+    # INFORMATIONAL (unmaintained), not a vulnerability. Added 2026-11-22. No patched release exists
+    # (patched = []). Impact: chrono is used for timestamp types in aim-broker (audit, idempotency) and
+    # aim-webui and for sqlx's `chrono` feature; there is no known exploit, only that upstream is unmaintained.
+    # Remove when timestamps move to `time`/`jiff` (also switch sqlx feature `chrono` -> `time`).
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; no patched release; migrate to time/jiff" },
+]
 
 [licenses]
 # AIM is Apache-2.0. Allow the standard set of permissive licenses found
@@ -38,6 +44,8 @@ allow = [
     "CC0-1.0",
     "MPL-2.0",
     "OpenSSL",
+    # webpki-roots >= 1.0.10 (the RUSTSEC-2026-0381 fix) relicensed the Mozilla CA bundle as a data licence.
+    "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.93
 exceptions = []
