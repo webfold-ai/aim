@@ -199,7 +199,7 @@ spec. Do not be the next one.
   path-deps the real iotadb — not a fresh store.
 - **Enforcement** (all landed 2026-09-30): `ptyktos-gate.ts` write-path check (agent harness),
   `iotadb-bench/governance/bin/substrate-storage-check` (CI / caretakerd prtriage job — wire it
-  into the PR gate), and the incident record `incidents/MIG4-HAND-WIRED-TELEMETRY-STORE-2026-09-29.md`.
+  into the PR gate), and the incident record "MIG4 hand-wired telemetry store" (2026-09-29) in Operately (Webfold space; incident records live there, not in this repo).
   When adding a NEW plane's rule (networking→transport, policy→telos, extraction→webfold,
   docs→superdocuments...), add it to THIS file the same way: the rule, the spec control ID, the
   enforcement hook, and the incident that justifies it.
