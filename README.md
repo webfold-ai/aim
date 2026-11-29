@@ -1,170 +1,48 @@
-# AIM — Agent Identity Management
+# AIM
 
-![aim social preview](assets/social-card.png)
-
-**A Non-Human Identity (NHI) provider + RFC 8693 token-exchange
-broker.**
-
-AIM issues `act`-chained ES256 JWTs with SPIFFE URI subjects,
-conforming to the emerging
-[IETF WIMSE](https://datatracker.ietf.org/wg/wimse/) workload-identity
-model, and brokers RFC 8693 token exchange across a customer /
-operator / agent realm taxonomy.
-
----
-
-## Where AIM sits
-
-AIM is the **NHI issuer** in a three-realm identity model: customers
-(external humans), operators (internal humans), and agents (NHI).
-Customer and operator tokens come from **any OIDC-conformant peer
-IdP** that exposes a JWKS endpoint; AIM owns the agent realm
-exclusively and brokers token exchange across all three.
-
-```
-   Customer realm                Operator realm                Agent realm
-   (external human)              (internal human)              (NHI)
-        │                              │                            │
-        ▼                              ▼                            ▼
-  ┌──────────────────┐          ┌──────────────────┐         ┌───────────────┐
-  │  External OIDC   │          │   Workforce IdP  │         │      AIM      │
-  │   IdP (peer)     │          │      (peer)      │         │  (this repo)  │
-  └────────┬─────────┘          └────────┬─────────┘         └───────┬───────┘
-           │                             │                           │
-           │   JWT (Customer)            │   JWT (Operator)          │  JWT with SPIFFE sub
-           │   sub = customer:<id>       │   sub = operator:<id>     │  + nested act chain
-           │                             │                           │
-           ▼                             ▼                           ▼
-                       ┌─────────────────────────────────┐
-                       │  Downstream gateway / resource  │
-                       │  server                         │
-                       │  - verifies AIM + peers via JWKS│
-                       │  - realm-aware ACL              │
-                       │  - walks the act chain          │
-                       └─────────────┬───────────────────┘
-                                     │
-                                     ▼
-                            protected upstream
-```
-
-The "External OIDC IdP" and "Workforce IdP" boxes are placeholders
-for whatever conformant issuers your deployment trusts. AIM doesn't
-care which products fill those roles; it cares about the **wire
-contract**: a JWT signed with ES256/RS256/EdDSA whose `iss` resolves
-to a known JWKS, a stable `sub`, and a non-empty `aud`.
-
-AIM **does not** authenticate humans, manage passwords, do MFA
-enrolment, or issue refresh tokens. Those are problems for the human
-IdPs that sit alongside AIM in the diagram. AIM mints **agent**
-identity and brokers **machine-to-machine** delegation chains
-(RFC 8693).
-
-## Two responsibilities in one binary
-
-1. **Agent IdP (NHI provider).** Mints initial agent identity: a
-   SPIFFE URI `sub` (`spiffe://<trust-domain>/agent/<id>`), an ES256
-   signature, a short TTL (≤ 300 s by default), and a unique `jti`.
-2. **RFC 8693 token-exchange broker.** Implements the token-exchange
-   grant — `subject_token` (from any trusted peer issuer) +
-   `actor_token` (agent self-assertion) → composite token with nested
-   `act` chain per RFC 8693 §4.1.5.
-
-## What's in the box
-
-- `aim-core` — primitives: ES256 signing, JWKS, RFC 7638 `kid`,
-  `Claims`/`Realm`/`ActChain`, idempotency-store trait, plus
-  `CallerIdentity` / `AgentUsageEvent` for the Ptyktos agent-
-  observability stack.
-- `aim-issuer` — initial agent-token issuance (no exchange);
-  attestation gate.
-- `aim-broker` — RFC 8693 grant: idempotency cache, subject/actor
-  verification, cross-realm gate, depth cap, scope attenuation,
-  SpiceDB-backed `may_act` check, and `AgentUsageSink`-driven
-  `ptyktos.agent_usage.v1` audit emission on successful exchanges.
-- `aim-server` — axum HTTP binary: `/oauth/token`, `/agents/{id}/tokens`,
-  `/verify`, `/healthz`, `/readyz`, `/.well-known/openid-configuration`,
-  `/.well-known/jwks.json`.
-- `aim-client` — typed Rust SDK over the HTTP surface.
-- `aim-webui` — operator console at `/admin/*` (dashboard, JWT
-  inspector, mint/exchange/verify playground, key rotation, config
-  view). Optional behind the `webui` feature.
-- `ptyktos-redact` — shared redaction crate (Ptyktos agent-
-  observability stack). `DefaultClassifier` over a closed regex set;
-  `Redactor` with seed-derived deterministic `RedactionId`s; fail-
-  closed for `secret:*` kinds without a seed. Consumed by `syndesi`,
-  `conduit`, and downstream Ptyktos SDKs.
-- `ptyktos-mcp-sdk` — hosted-MCP server SDK. `McpHandler` trait +
-  `McpToolCall::dispatch` (authorize → validate → execute → audit);
-  canonical Ptyktos MCP span attribute set; `ptyktos.agent_usage.v1`
-  audit emission that survives a `conduit` outage. Sibling to
-  `conduit` — hosted MCP servers can adopt it without depending on
-  the federation/registry code.
-
-See `docs/ARCHITECTURE.md` for the crate-by-crate breakdown,
-`docs/INTEGRATIONS.md` for deployment scenarios,
-`docs/SPICEDB-SCHEMA.md` for the `may_act` schema design and
-operational workflow, and `docs/agent-observability.md` for the
-Ptyktos agent-observability stack surface (`ptyktos.agent_usage.v1`,
-caller identity, audit emission).
-
-## Standards
-
-AIM implements / conforms to:
-
-- **RFC 8693** — OAuth 2.0 Token Exchange (the broker grant + `act`
-  chain).
-- **RFC 7519** — JSON Web Token.
-- **RFC 7515 / 7518** — JWS + ES256.
-- **RFC 7517** — JWKS.
-- **RFC 7638** — JWK thumbprint (the `kid` derivation).
-- **RFC 8414** — OAuth 2.0 Authorization Server Metadata (discovery).
-- **SPIFFE** — the URI subject format.
-- **IETF WIMSE** — workload identity in multi-system environments
-  (tracking the working-group drafts).
-
-## License
-
-Apache-2.0. See `LICENSE` and `NOTICE.md`.
+A Rust server that gives software agents their own identity tokens and lets one agent act on behalf of another in a recorded chain.
 
 ## Status
 
-**v0.1.0 cut in progress.** The workspace is feature-complete across
-the milestones in `docs/ROADMAP.md`; the release pipeline + supply-
-chain CI are in place.
+Pre-1.0 (version 0.1.0). Not published on crates.io. The workspace builds crates for token issue, token exchange, a server, a client and an operator console. The build and test commands below are the ones in the `Makefile` and the previous README. They were not run for this README, so treat them as not verified here.
 
-## Development
+## What it does
 
-```bash
+AIM does two jobs in one binary. First, it issues short-lived tokens to agents. Each token is a signed JWT (ES256). The subject is a SPIFFE URI such as `spiffe://<trust-domain>/agent/<id>`. The default lifetime is 300 seconds or less.
+
+Second, it implements OAuth 2.0 token exchange (RFC 8693). A caller presents a token from a trusted outside identity provider plus an agent token. AIM returns a new token that records the delegation as a nested `act` claim. The broker checks both input tokens, limits the chain depth, narrows the scopes, and can ask SpiceDB whether this agent may act for this subject.
+
+AIM does not log in humans, store passwords, run multi-factor enrolment or issue refresh tokens. Customer and operator tokens come from your own OIDC identity provider, which must publish a JWKS endpoint. A downstream gateway or resource server then checks AIM's tokens and the outside tokens using the published keys and reads the `act` chain.
+
+The workspace has these crates: `aim-core` (signing, keys, claims), `aim-issuer`, `aim-broker`, `aim-server` (HTTP: `/oauth/token`, `/agents/{id}/tokens`, `/verify`, `/healthz`, `/readyz`, `/.well-known/openid-configuration`, `/.well-known/jwks.json`), `aim-client` (Rust client), `aim-webui` (optional operator console), and three small helper crates for redaction, an MCP server SDK and tree-sitter grammars. See `docs/ARCHITECTURE.md`.
+
+## Quick start
+
+```sh
 cargo build --workspace
 cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings   # zero warnings
-
-# Postgres-backed idempotency (the in-memory store is the default):
-cargo check  -p aim-server  --features postgres
-cargo test   -p aim-broker  --features postgres -- --ignored   # needs DATABASE_URL
-
-# Operator console at /admin/* (server-rendered Rust; behind the proxy
-# that injects X-Caller-Realm: Operator). Baked into the release Docker
-# image; for local cargo runs:
-cargo run -p aim-server --features "postgres,webui"
-```
-
-### Local stack (AIM + Postgres) via Docker
-
-```bash
-make dev          # generates dev-keys/dev.active.pem, then `docker compose up --build`
-# AIM is now on http://localhost:8443
+make dev        # writes dev-keys/dev.active.pem, then docker compose up --build (AIM + Postgres)
 curl localhost:8443/healthz
 curl localhost:8443/.well-known/openid-configuration
-make down          # tear down + drop the pg volume
+make down       # stop and drop the Postgres volume
 ```
 
-`make dev-keys` writes an ES256 (PKCS#8) signing key to
-`dev-keys/dev.active.pem`. That directory is git-ignored — never commit
-a private key. The compose file mounts it read-only at `/keys` and
-points `AIM_DATABASE_URL` at the bundled Postgres.
+`make help` lists the other targets. The operator console is behind the `webui` feature: `cargo run -p aim-server --features "postgres,webui"`. Never commit the files in `dev-keys/`.
 
-`Cargo.lock` is committed (aim-server is an application; the Docker
-build uses `--locked`).
+## Scope and non-goals
 
-See `make help` for the rest of the targets.
+- It issues agent identity and brokers machine-to-machine delegation. It is not a human login system.
+- It trusts the outside identity providers you list in `AIM_TRUSTED_ISSUERS`. It does not run them.
+- Standards followed: RFC 8693, 7519, 7515, 7518, 7517, 7638, 8414, SPIFFE, and the IETF WIMSE drafts.
+
+## Licence
+
+Apache-2.0. See `LICENSE` and `NOTICE.md`.
+
+## Attribution
+
+The tree-sitter helper crate under `crates/` adopts grammar-vendoring code from colbymchenry/codegraph and DeusData/codebase-memory-mcp (both MIT). See that crate's source for details.
+
+## Security contact
+
+See `SECURITY.md`. Report privately through GitHub's private vulnerability disclosure for this repository. The file gives an email address as a fallback.
