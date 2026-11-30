@@ -1,5 +1,7 @@
 # AIM
 
+![aim](assets/social-card.png)
+
 A Rust server that gives software agents their own identity tokens and lets one agent act on behalf of another in a recorded chain.
 
 ## Status
