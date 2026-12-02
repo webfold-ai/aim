@@ -187,6 +187,17 @@ When this is set up:
   with an agent's actor token to mint a composite "agent-acting-as-
   customer-42" credential.
 
+### Webfold browser identity verification
+
+Set `AIM_BROWSER_OIDC_TRUST_FILE` on the AIM instance serving the Webfold identity
+adapter. The file contains `issuer` (the exact issuer from OIDC discovery),
+`audience` (the Webfold browser OAuth client ID), and `jwks` (the issuer's
+published public JSON key set). Roll the trust file with the issuer's key rotation.
+The profile accepts RS256 signing keys by key ID and enforces the single
+configured audience. Use the verified principal alongside Webfold's account
+resolver for tenant membership and product authorization. The browser profile
+grants no scopes and is available through `POST /verify`.
+
 ### 2.2 · Operator-realm IdP
 
 Same shape:
