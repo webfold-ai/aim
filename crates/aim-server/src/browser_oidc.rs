@@ -161,6 +161,7 @@ mod tests {
 
         let private_key = PrivateKey::generate();
         let public_key = private_key.to_public_key();
+        let modulus: &rsa::BoxedUint = public_key.n().as_ref();
         let der = private_key.to_pkcs1_der().unwrap();
         let signing_key = EncodingKey::from_rsa_der(der.as_bytes());
         let trust = json!({
@@ -171,7 +172,7 @@ mod tests {
                 "alg": "RS256",
                 "use": "sig",
                 "kid": KID,
-                "n": URL_SAFE_NO_PAD.encode(public_key.n().as_ref().to_be_bytes_trimmed_vartime()),
+                "n": URL_SAFE_NO_PAD.encode(modulus.to_be_bytes_trimmed_vartime()),
                 "e": URL_SAFE_NO_PAD.encode(public_key.e().to_be_bytes_trimmed_vartime())
             }] }
         });
