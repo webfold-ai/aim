@@ -147,36 +147,85 @@ impl BrowserOidc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    use jsonwebtoken::{encode, EncodingKey, Header};
+    use rsa::{pkcs1::EncodeRsaPrivateKey, traits::PublicKeyParts, Generate, PrivateKey};
+    use serde_json::{json, Value};
 
     #[test]
     fn browser_id_tokens_bind_the_rsa_key_issuer_and_exact_client() {
-        // The fixture contains signed test messages and an isolated public key.
-        let fixture: serde_json::Value =
-            serde_json::from_str(include_str!("browser_oidc/fixture.json")).unwrap();
-        let verifier =
-            BrowserOidc::from_json(&serde_json::to_vec(&fixture["trust"]).unwrap()).unwrap();
-        for case in ["good", "single_array"] {
-            let token = fixture[case].as_str().unwrap();
-            assert_eq!(
-                verifier.verify(token, "webfold-test").unwrap().0,
-                "oidc-test"
-            );
-            assert!(verifier.verify(token, "different-test").is_none());
+        const ISSUER: &str = "https://identity.example.test";
+        const AUDIENCE: &str = "webfold-test";
+        const SUBJECT: &str = "oidc-test";
+        const KID: &str = "test";
+
+        let private_key = PrivateKey::generate();
+        let public_key = private_key.to_public_key();
+        let der = private_key.to_pkcs1_der().unwrap();
+        let signing_key = EncodingKey::from_rsa_der(der.as_bytes());
+        let trust = json!({
+            "issuer": ISSUER,
+            "audience": AUDIENCE,
+            "jwks": { "keys": [{
+                "kty": "RSA",
+                "alg": "RS256",
+                "use": "sig",
+                "kid": KID,
+                "n": URL_SAFE_NO_PAD.encode(public_key.n().as_ref().to_be_bytes_trimmed_vartime()),
+                "e": URL_SAFE_NO_PAD.encode(public_key.e().to_be_bytes_trimmed_vartime())
+            }] }
+        });
+        let verifier = BrowserOidc::from_json(&serde_json::to_vec(&trust).unwrap()).unwrap();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let claims = json!({
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": SUBJECT,
+            "iat": now - 60,
+            "exp": now + 300,
+        });
+        let sign = |claims: &Value, kid: &str| {
+            let mut header = Header::new(Algorithm::RS256);
+            header.kid = Some(kid.to_owned());
+            encode(&header, claims, &signing_key).unwrap()
+        };
+
+        for audience in [json!(AUDIENCE), json!([AUDIENCE])] {
+            let mut claims = claims.clone();
+            claims["aud"] = audience;
+            let token = sign(&claims, KID);
+            assert_eq!(verifier.verify(&token, AUDIENCE).unwrap().0, SUBJECT);
+            assert!(verifier.verify(&token, "different-test").is_none());
         }
-        for case in [
-            "expired",
-            "wrong_client",
-            "wrong_issuer",
-            "unknown_key",
-            "multi_audience",
-            "delegated",
+
+        for (case, field, value, kid) in [
+            ("expired", "exp", json!(now - 1), KID),
+            ("wrong_client", "aud", json!("different-test"), KID),
+            (
+                "wrong_issuer",
+                "iss",
+                json!("https://elsewhere.example.test"),
+                KID,
+            ),
+            ("unknown_key", "aud", json!(AUDIENCE), "unknown"),
+            (
+                "multi_audience",
+                "aud",
+                json!([AUDIENCE, "different-test"]),
+                KID,
+            ),
+            ("delegated", "act", json!({"sub": "other-test"}), KID),
         ] {
-            assert!(
-                verifier
-                    .verify(fixture[case].as_str().unwrap(), "webfold-test")
-                    .is_none(),
-                "{case}"
-            );
+            let mut claims = claims.clone();
+            claims[field] = value;
+            if case == "multi_audience" {
+                claims["azp"] = json!(AUDIENCE);
+            }
+            let token = sign(&claims, kid);
+            assert!(verifier.verify(&token, AUDIENCE).is_none(), "{case}");
         }
     }
 }
