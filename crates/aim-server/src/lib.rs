@@ -29,6 +29,8 @@
 #![cfg_attr(not(test), deny(unsafe_code))]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::items_after_statements))]
 
+pub mod browser_oidc;
+
 use aim_broker::{Broker, BrokerError, ExchangeRequest};
 use aim_core::{DelegationStep, KeyStore, Realm};
 use aim_issuer::{
@@ -40,7 +42,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
-    Form, Json, Router,
+    Extension, Form, Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -499,6 +501,7 @@ struct VerifyFail<'a> {
 /// 400 from axum's `Json` extractor.
 async fn verify_token(
     State(state): State<AppState>,
+    browser_oidc: Option<Extension<Arc<browser_oidc::BrowserOidc>>>,
     headers: HeaderMap,
     Json(body): Json<VerifyBody>,
 ) -> Response {
@@ -514,6 +517,33 @@ async fn verify_token(
             }),
         )
             .into_response();
+    }
+
+    if let Some(Extension(oidc)) = browser_oidc {
+        if browser_oidc::BrowserOidc::applies(&body.token) {
+            return match oidc.verify(&body.token, &body.expected_audience) {
+                Some((id, issued_at_unix)) => Json(VerifyOk {
+                    valid: true,
+                    principal: PrincipalView {
+                        id: id.clone(),
+                        realm: Realm::Customer,
+                        delegation_chain: vec![DelegationStep {
+                            principal_id: id,
+                            realm: Realm::Customer,
+                            issued_at_unix,
+                        }],
+                        scopes: Vec::new(),
+                    },
+                })
+                .into_response(),
+                None => Json(VerifyFail {
+                    valid: false,
+                    error: "invalid_token",
+                    error_description: "browser ID token rejected".into(),
+                })
+                .into_response(),
+            };
+        }
     }
 
     match state.broker.verify(&body.token, &body.expected_audience).await {

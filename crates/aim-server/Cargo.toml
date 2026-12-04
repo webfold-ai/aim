@@ -42,6 +42,7 @@ tower = { workspace = true, features = ["util"] }
 tower-http = { workspace = true }
 
 anyhow = { workspace = true }
+jsonwebtoken = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -49,9 +50,10 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+base64 = { workspace = true }
+rsa = "0.10"
 http-body-util = "0.1"
 serde_urlencoded = { workspace = true }
-jsonwebtoken = { workspace = true }
 p256 = { workspace = true }
 reqwest = { workspace = true }
 tempfile = { workspace = true }

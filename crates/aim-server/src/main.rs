@@ -265,7 +265,13 @@ async fn main() -> Result<()> {
         issuer_url: issuer_url.clone(),
         rate_limiter: Arc::new(OAuthRateLimiter::new(oauth_rate_per_min)),
     };
-    let app = build_router(state);
+    let mut app = build_router(state);
+    if let Some(path) = std::env::var_os("AIM_BROWSER_OIDC_TRUST_FILE") {
+        let bytes = std::fs::read(path).context("reading browser OIDC trust configuration")?;
+        let oidc = aim_server::browser_oidc::BrowserOidc::from_json(&bytes)
+            .map_err(|error| anyhow!("AIM_BROWSER_OIDC_TRUST_FILE: {error}"))?;
+        app = app.layer(axum::Extension(Arc::new(oidc)));
+    }
 
     // ── Operator console (optional) ─────────────────────────────────
     #[cfg(feature = "webui")]
