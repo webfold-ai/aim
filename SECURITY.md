@@ -15,10 +15,10 @@ fixes. There are no LTS branches.
 Please report security issues **privately** via GitHub's private
 vulnerability disclosure:
 
-  https://github.com/sanguinehost/aim/security/advisories/new
+  https://github.com/webfold-ai/aim/security/advisories/new
 
 If GitHub advisory disclosure is unavailable to you, email
-`security@sanguinehost.com` with:
+`security@webfold.ai` with:
 
 - A description of the vulnerability and its impact
 - Steps to reproduce (proof-of-concept, request bodies, JWT shapes,
@@ -66,3 +66,7 @@ Out of scope:
 - `unsafe_code = "forbid"` workspace-wide.
 - TLS uses rustls; no `openssl-sys` is permitted (enforced by
   `deny.toml`).
+
+## Contact
+
+Security: security@webfold.ai. Privacy requests: privacy@webfold.ai.
